@@ -10,7 +10,6 @@ import {
   modelHeadersInput,
   modelRoutingForm,
   OPENAI_COMPATIBLE_PROVIDER_ID,
-  openAiCompatibleProbeSuccessMessage,
 } from "@rakazo/contracts";
 import type { ConnectionFormFields } from "@rakazo/core";
 import {
@@ -26,6 +25,7 @@ import type { ModelPreflightFailure } from "../../lib/model-connection-preflight
 import {
   classifyModelConnectionFailure,
   modelPreflightSuccessMessage,
+  openAiCompatibleProbeSuccessMessage,
   runModelConnectionPreflight,
   unavailableSelectedModel,
 } from "../../lib/model-connection-preflight";

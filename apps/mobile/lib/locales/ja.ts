@@ -1,4 +1,7 @@
 export const JA_MESSAGES: Record<string, string> = {
+  "Runs on": "実行先",
+  "Cloud computer": "クラウドコンピューター",
+  "Default ({name})": "デフォルト（{name}）",
   Snooze: "スヌーズ",
   Snoozed: "スヌーズ中",
   Unsnooze: "スヌーズを解除",

@@ -193,6 +193,10 @@ msgstr "{count}년"
 msgid "{days}d ago"
 msgstr "{days}일 전"
 
+#: src/components/ToolActivityDisclosure.tsx
+msgid "{failedCount, plural, one {# failed} other {# failed}}"
+msgstr "{failedCount, plural, other {#개 실패}}"
+
 #: src/components/markdown-copy.tsx
 msgid "{from}–{to} of {total} rows"
 msgstr "{total}개 행 중 {from}–{to}"
@@ -701,7 +705,6 @@ msgstr "서버 이름을 입력하세요."
 msgid "Add a stdio command."
 msgstr "stdio 명령을 입력하세요."
 
-#: src/pages/RoutineEditor.tsx
 #: src/pages/shell/use-routine-editor.ts
 msgid "Add a trigger to run this routine."
 msgstr "이 루틴을 실행할 트리거를 추가하세요."
@@ -717,6 +720,10 @@ msgstr "HTTPS 서버 URL을 입력하세요."
 #: src/pages/plugins/connector-detail.tsx
 msgid "Add another"
 msgstr "하나 더 추가"
+
+#: src/components/CloudComputerSettings.tsx
+msgid "Add cloud computer"
+msgstr "클라우드 컴퓨터 추가"
 
 #: src/components/ModelCredits.tsx
 msgid "Add credits"
@@ -813,12 +820,12 @@ msgstr "주소 2"
 msgid "Adds"
 msgstr "추가 항목"
 
+#: src/lib/cron.ts
 #: src/pages/McpServerForm.tsx
 #: src/pages/model-settings/compatible-model-fields.tsx
 #: src/pages/ModelSettingsOverlay.tsx
 #: src/pages/onboarding/model-step.tsx
 #: src/pages/routine-editor/model-settings.tsx
-#: src/pages/RoutineSchedule.tsx
 #: src/pages/shell/bot-panel.tsx
 msgid "Advanced"
 msgstr "고급 설정"
@@ -1175,8 +1182,8 @@ msgid "Automated senders"
 msgstr "자동 발신자"
 
 #: src/pages/routine-editor/trigger-cards.tsx
-msgid "Available after the routine is saved"
-msgstr "루틴을 저장한 후 사용할 수 있습니다"
+msgid "Available after saving"
+msgstr ""
 
 #: src/components/ModelCredits.tsx
 msgid "Available credits"
@@ -1590,6 +1597,7 @@ msgstr "컴퓨터 설정 확인 중…"
 msgid "Checking connection…"
 msgstr "연결 확인 중…"
 
+#: src/components/CloudComputerSettings.tsx
 #: src/components/ComputersUnavailableHint.tsx
 #: src/components/DesktopUpdates.tsx
 #: src/pages/HostComputerPrompt.tsx
@@ -1761,6 +1769,11 @@ msgstr "음성 설정 닫기"
 #: src/pages/memory-providers/ConnectionModeFields.tsx
 msgid "Cloud"
 msgstr "클라우드"
+
+#: src/components/CloudComputerSettings.tsx
+#: src/pages/shell/cloud-computer-picker.tsx
+msgid "Cloud computer"
+msgstr "클라우드 컴퓨터"
 
 #: src/components/ConfirmIdentityDialog.tsx
 #: src/components/SecretAskCard.tsx
@@ -2072,6 +2085,7 @@ msgstr "대화"
 #: src/components/vault/VaultItemDetail.tsx
 #: src/pages/model-settings/connection-controls.tsx
 #: src/pages/onboarding/model-step.tsx
+#: src/pages/routine-editor/trigger-cards.tsx
 #: src/pages/shell/agent-import.tsx
 #: src/pages/shell/message-hover-actions.tsx
 msgid "Copied"
@@ -2088,6 +2102,10 @@ msgstr "복사"
 #: src/components/vault/BotEmailAddresses.tsx
 msgid "Copy {address}"
 msgstr "{address} 복사"
+
+#: src/pages/routine-editor/trigger-cards.tsx
+msgid "Copy {label}"
+msgstr ""
 
 #: src/components/markdown-copy.tsx
 msgid "Copy code"
@@ -2154,6 +2172,14 @@ msgstr "변경하지 못했습니다"
 #: src/pages/AccountSettingsOverlay.tsx
 msgid "Could not change password"
 msgstr "비밀번호를 변경할 수 없습니다"
+
+#: src/pages/shell/cloud-computer-picker.tsx
+msgid "Could not change the computer"
+msgstr "컴퓨터를 변경할 수 없습니다"
+
+#: src/pages/Shell.tsx
+msgid "Could not change the model"
+msgstr ""
 
 #: src/components/integrations/space-availability.tsx
 msgid "Could not change where this is available"
@@ -2289,6 +2315,10 @@ msgstr "스킬을 삭제하지 못했습니다"
 msgid "Could not delete space"
 msgstr "스페이스를 삭제하지 못했습니다"
 
+#: src/components/CloudComputerSettings.tsx
+msgid "Could not delete the cloud computer"
+msgstr "클라우드 컴퓨터를 삭제할 수 없습니다"
+
 #: src/pages/Artifacts.tsx
 msgid "Could not delete this artifact."
 msgstr "이 아티팩트를 삭제하지 못했습니다."
@@ -2373,6 +2403,7 @@ msgstr "결제 정보를 불러오지 못했습니다"
 msgid "Could not load bots. Reload to try again."
 msgstr "봇을 불러오지 못했습니다. 새로고침하여 다시 시도하세요."
 
+#: src/components/CloudComputerSettings.tsx
 #: src/components/ComputerProviderSettings.tsx
 msgid "Could not load computer settings"
 msgstr "컴퓨터 설정을 불러오지 못했습니다"
@@ -2566,6 +2597,8 @@ msgstr "저장하지 못했습니다."
 msgid "Could not save Auto Review"
 msgstr "자동 검토를 저장할 수 없습니다"
 
+#: src/components/CloudComputerSettings.tsx
+#: src/components/ComputerMaintenanceActions.tsx
 #: src/components/ComputerProviderSettings.tsx
 msgid "Could not save computer settings"
 msgstr "컴퓨터 설정을 저장하지 못했습니다"
@@ -2631,6 +2664,10 @@ msgstr "메시지를 보내지 못했습니다."
 #: src/components/VaultSettings.tsx
 msgid "Could not show the credential"
 msgstr "자격 증명을 표시할 수 없습니다"
+
+#: src/pages/shell/use-routine-editor.ts
+msgid "Could not show the webhook key"
+msgstr ""
 
 #: src/components/integrations/plugin-marketplace.tsx
 msgid "Could not sign in"
@@ -2781,8 +2818,8 @@ msgid "Create organization"
 msgstr "조직 만들기"
 
 #: src/pages/RoutineList.tsx
-msgid "Create Routine"
-msgstr "자동 실행 만들기"
+msgid "Create routine"
+msgstr ""
 
 #: src/components/AskCard.tsx
 #: src/pages/shell/dialogs.tsx
@@ -2901,12 +2938,14 @@ msgstr "일"
 msgid "Decline"
 msgstr "거절"
 
+#: src/components/CloudComputerSettings.tsx
 #: src/components/ComputerProviderSettings.tsx
 #: src/pages/model-settings/compatible-model-fields.tsx
 #: src/pages/model-settings/role-model-picker.tsx
 #: src/pages/ModelRoleSettings.tsx
 #: src/pages/onboarding/model-step.tsx
 #: src/pages/shell/avatar-studio-popover.tsx
+#: src/pages/shell/cloud-computer-picker.tsx
 msgid "Default"
 msgstr "기본값"
 
@@ -2915,6 +2954,10 @@ msgstr "기본값"
 #: src/pages/shell/bot-settings-sections.tsx
 msgid "Default ({0})"
 msgstr "기본값 ({0})"
+
+#: src/pages/shell/cloud-computer-picker.tsx
+msgid "Default ({defaultName})"
+msgstr "기본값({defaultName})"
 
 #: src/pages/shell/agent-import-plan.tsx
 msgid "Default from Hermes"
@@ -2929,6 +2972,7 @@ msgid "Default scope"
 msgstr "기본 기억 범위"
 
 #: src/components/AccountAccess.tsx
+#: src/components/CloudComputerSettings.tsx
 #: src/components/pages/PagesList.tsx
 #: src/components/PasskeySettings.tsx
 #: src/pages/Artifacts.tsx
@@ -2958,6 +3002,7 @@ msgstr "{0} 삭제"
 #. placeholder {0}: bot.name
 #. placeholder {0}: deleting.name
 #. placeholder {0}: item.name
+#: src/components/CloudComputerSettings.tsx
 #: src/pages/McpServersOverlay.tsx
 #: src/pages/OrganizationSettingsPanel.tsx
 #: src/pages/shell/dialogs.tsx
@@ -3353,14 +3398,10 @@ msgid "Every bot in this space reads these notes and keeps them up to date."
 msgstr "이 공간의 모든 봇이 이 메모를 읽고 최신 상태로 유지합니다."
 
 #: src/lib/cron.ts
-#: src/pages/routine-editor/add-trigger-menu.tsx
-#: src/pages/RoutineSchedule.tsx
 msgid "Every day"
 msgstr "매일"
 
 #: src/lib/cron.ts
-#: src/pages/routine-editor/add-trigger-menu.tsx
-#: src/pages/RoutineSchedule.tsx
 msgid "Every hour"
 msgstr "매시간"
 
@@ -3376,16 +3417,6 @@ msgstr "모든 메시지"
 #: src/lib/cron.ts
 msgid "Every Monday"
 msgstr "매주 월요일"
-
-#: src/pages/routine-editor/add-trigger-menu.tsx
-#: src/pages/RoutineSchedule.tsx
-msgid "Every month"
-msgstr "매월"
-
-#: src/pages/routine-editor/add-trigger-menu.tsx
-#: src/pages/RoutineSchedule.tsx
-msgid "Every week"
-msgstr "매주"
 
 #: src/components/SharedSpaceRules.tsx
 msgid "Everyone here sees its chats, bots and memory"
@@ -3575,6 +3606,14 @@ msgstr "메시지 입력란으로 이동"
 msgid "Forgot password?"
 msgstr "비밀번호를 잊으셨나요?"
 
+#: src/lib/model-connection-preflight.ts
+msgid "Found {modelCount} model."
+msgstr ""
+
+#: src/lib/model-connection-preflight.ts
+msgid "Found {modelCount} models."
+msgstr ""
+
 #: src/components/ModelCredits.tsx
 msgid "Free"
 msgstr "무료"
@@ -3704,8 +3743,8 @@ msgid "Hang up, then enter the code on screen."
 msgstr "전화를 끊은 다음 화면에 표시된 코드를 입력하세요."
 
 #: src/pages/routine-editor/trigger-cards.tsx
-msgid "header"
-msgstr "header"
+msgid "Header"
+msgstr ""
 
 #: src/components/vault/VaultItemDetail.tsx
 msgid "Header \"{header}\""
@@ -3742,6 +3781,10 @@ msgstr "숨김"
 #: src/components/vault/VaultItemDetail.tsx
 msgid "Hide"
 msgstr "숨기기"
+
+#: src/pages/routine-editor/trigger-cards.tsx
+msgid "Hide key"
+msgstr ""
 
 #: src/components/I18nBootstrap.tsx
 msgid "Hide password"
@@ -3945,8 +3988,7 @@ msgstr "연동 도메인"
 msgid "Integrations"
 msgstr "앱·도구 연동"
 
-#: src/pages/routine-editor/add-trigger-menu.tsx
-#: src/pages/RoutineSchedule.tsx
+#: src/lib/cron.ts
 msgid "Interval"
 msgstr "간격"
 
@@ -4000,6 +4042,10 @@ msgstr "삭제되었거나 다른 사람의 페이지일 수 있습니다."
 msgid "Its bots and groups are kept and leave the section."
 msgstr "이 섹션의 Bot과 그룹은 유지되며 섹션에서 빠집니다."
 
+#: src/components/CloudComputerSettings.tsx
+msgid "Its bots go back to the default computer."
+msgstr "이 컴퓨터를 쓰던 봇은 기본 컴퓨터로 돌아갑니다."
+
 #: src/pages/shell/dialogs.tsx
 msgid "Its conversation, files, and routines will be permanently deleted. Bots it created stay in your list."
 msgstr "대화, 파일, 자동 실행이 영구 삭제됩니다. 이 Bot이 만든 다른 Bot은 목록에 남습니다."
@@ -4037,8 +4083,8 @@ msgid "Keep tool results whole"
 msgstr "도구 결과 전체 유지"
 
 #: src/pages/routine-editor/trigger-cards.tsx
-msgid "key"
-msgstr "key"
+msgid "Key options"
+msgstr ""
 
 #: src/pages/shell/keyboard-shortcuts-dialog.tsx
 #: src/pages/shell/use-palette-actions.ts
@@ -4507,6 +4553,11 @@ msgstr "모델 ID"
 msgid "Model options"
 msgstr "모델 선택지"
 
+#. placeholder {0}: selected?.label ?? ""
+#: src/pages/shell/chat-model-picker.tsx
+msgid "Model: {0}"
+msgstr ""
+
 #: src/pages/ModelSettingsOverlay.tsx
 #: src/pages/settings-nav.ts
 #: src/pages/SpaceSettingOverrides.tsx
@@ -4547,6 +4598,10 @@ msgstr "월간 크레딧"
 #: src/components/ModelCredits.tsx
 msgid "Monthly credits expire at renewal. Top-ups do not expire."
 msgstr "월간 크레딧은 갱신 시 만료됩니다. 충전한 크레딧은 만료되지 않습니다."
+
+#: src/lib/cron.ts
+msgid "Monthly on the 1st"
+msgstr ""
 
 #: src/components/SpaceMembersSettings.tsx
 #: src/pages/plugins/plugin-browse.tsx
@@ -4591,10 +4646,7 @@ msgstr "음소거"
 msgid "Muted"
 msgstr "음소거됨"
 
-#: src/components/ComputerProviderSettings.tsx
-msgid "My computers"
-msgstr "내 컴퓨터"
-
+#: src/components/CloudComputerSettings.tsx
 #: src/components/CreateOrganizationDialog.tsx
 #: src/components/teach/SkillDraftCard.tsx
 #: src/components/vault/VaultItemEditor.tsx
@@ -4865,6 +4917,10 @@ msgstr "초기화 안 함"
 msgid "No results"
 msgstr "검색 결과가 없습니다"
 
+#: src/pages/RoutineList.tsx
+msgid "No routines yet"
+msgstr ""
+
 #: src/components/markdown-copy.tsx
 msgid "No rows"
 msgstr "행 없음"
@@ -4873,7 +4929,7 @@ msgstr "행 없음"
 msgid "No runs match these filters."
 msgstr "이 필터와 일치하는 실행이 없습니다."
 
-#: src/pages/RoutineRunHistory.tsx
+#: src/pages/ActivityList.tsx
 msgid "No runs yet"
 msgstr "아직 실행 기록이 없습니다"
 
@@ -4983,6 +5039,7 @@ msgid "Offline"
 msgstr "오프라인"
 
 #: src/pages/routine-editor/add-trigger-menu.tsx
+#: src/pages/RoutineSchedule.tsx
 msgid "On a schedule"
 msgstr "일정에 따라"
 
@@ -5014,6 +5071,10 @@ msgstr "{codeHost}에서 보낸 코드만 입력하세요."
 #: src/pages/routine-editor/trigger-cards.tsx
 msgid "Only me"
 msgstr "나만"
+
+#: src/pages/shell/use-routine-editor.ts
+msgid "Only the bot's creator can see its webhook key."
+msgstr ""
 
 #: src/pages/shell/use-routine-editor.ts
 msgid "Only the bot's creator can set its webhook key."
@@ -5374,9 +5435,9 @@ msgstr "플러그인"
 msgid "Post \"No changes\" in chat"
 msgstr "채팅에 “변경 없음” 게시"
 
-#: src/pages/routine-editor/trigger-cards.tsx
-msgid "POST to"
-msgstr "POST 대상"
+#: src/components/ComputerMaintenanceActions.tsx
+msgid "Power off when idle"
+msgstr "유휴 시 전원 끄기"
 
 #: src/components/bot-templates/bot-template-copy.ts
 msgid "PR reviewer"
@@ -5440,6 +5501,7 @@ msgstr "보호된 입력"
 msgid "Protocol"
 msgstr "프로토콜"
 
+#: src/components/CloudComputerSettings.tsx
 #: src/pages/MemorySettingsOverlay.tsx
 #: src/pages/onboarding/model-step.tsx
 #: src/pages/VoiceSettingsOverlay.tsx
@@ -5727,7 +5789,7 @@ msgstr "헤더 삭제"
 msgid "Remove message trigger"
 msgstr "메시지 트리거 제거"
 
-#: src/pages/RoutineEditor.tsx
+#: src/pages/RoutineSchedule.tsx
 msgid "Remove schedule"
 msgstr "일정 제거"
 
@@ -5993,6 +6055,10 @@ msgstr "실행 시간"
 msgid "Run history"
 msgstr "실행 기록"
 
+#: src/pages/RoutineEditor.tsx
+msgid "Run now"
+msgstr ""
+
 #: src/pages/shell/use-routine-editor.ts
 msgid "Run time must be in the future."
 msgstr "실행 시간은 미래여야 합니다."
@@ -6019,6 +6085,10 @@ msgstr "실행 중…"
 msgid "Runs"
 msgstr "실행"
 
+#: src/pages/shell/cloud-computer-picker.tsx
+msgid "Runs on"
+msgstr "실행 위치"
+
 #: src/pages/routine-editor/trigger-cards.tsx
 msgid "Runs when this bot receives a verified message from this provider."
 msgstr "이 봇이 이 서비스에서 확인된 메시지를 받으면 실행됩니다."
@@ -6039,6 +6109,7 @@ msgstr "기본 모델과 동일"
 msgid "Saturday"
 msgstr "토요일"
 
+#: src/components/CloudComputerSettings.tsx
 #: src/components/ComputerProviderSettings.tsx
 #: src/components/PasskeySettings.tsx
 #: src/components/SecretAskCard.tsx
@@ -6068,6 +6139,7 @@ msgstr "작업 공간을 저장하고 최신 소프트웨어를 설치합니다.
 msgid "Save to Vault"
 msgstr "보관함에 저장"
 
+#: src/components/CloudComputerSettings.tsx
 #: src/components/ComputerProviderSettings.tsx
 #: src/components/SecretAskCard.tsx
 #: src/components/teach/SkillDraftCard.tsx
@@ -6082,10 +6154,6 @@ msgstr "저장했지만 목록을 새로고침하지 못했습니다."
 #: src/pages/model-settings/use-model-settings.ts
 msgid "Saved."
 msgstr "저장되었습니다."
-
-#: src/pages/routine-editor/trigger-cards.tsx
-msgid "Saved. Rotate to reveal."
-msgstr "저장되었습니다. key를 교체하면 표시됩니다."
 
 #: src/components/ComputerUpdateProgress.tsx
 msgid "Saving your workspace"
@@ -6211,6 +6279,10 @@ msgstr "검색: {0}"
 msgid "Searching…"
 msgstr "검색 중…"
 
+#: src/pages/routine-editor/trigger-cards.tsx
+msgid "Secret"
+msgstr ""
+
 #: src/pages/AccountSettingsOverlay.tsx
 msgid "Security"
 msgstr "보안"
@@ -6287,6 +6359,10 @@ msgstr "보냄"
 msgid "Serenity endpoint is required."
 msgstr "Serenity 엔드포인트가 필요합니다."
 
+#: src/lib/model-connection-preflight.ts
+msgid "Server found. Enter a model name."
+msgstr ""
+
 #: src/pages/McpServerForm.tsx
 msgid "Server name"
 msgstr "서버 이름"
@@ -6356,10 +6432,15 @@ msgstr "공유"
 msgid "Share “{title}”"
 msgstr "“{title}” 공유"
 
+#: src/components/CloudComputerSettings.tsx
+msgid "Share with everyone"
+msgstr "모두와 공유"
+
 #: src/components/pages/SharePopover.tsx
 msgid "Share, anyone with the link can view"
 msgstr "공유, 링크가 있는 누구나 볼 수 있음"
 
+#: src/components/CloudComputerSettings.tsx
 #: src/components/pages/PagesList.tsx
 #: src/pages/MemorySettingsOverlay.tsx
 #: src/pages/shell/bot-settings-sections.tsx
@@ -6383,6 +6464,10 @@ msgstr "모두 보기"
 #: src/pages/shell/sidebar-header.tsx
 msgid "Show bots"
 msgstr "봇 표시"
+
+#: src/pages/routine-editor/trigger-cards.tsx
+msgid "Show key"
+msgstr ""
 
 #: src/pages/Artifacts.tsx
 msgid "Show list"
@@ -6584,6 +6669,7 @@ msgid "Space"
 msgstr "스페이스"
 
 #: src/pages/shell/bot-panel.tsx
+#: src/pages/shell/composer-model-picker.tsx
 msgid "Space default"
 msgstr "스페이스 기본값"
 
@@ -6857,10 +6943,6 @@ msgstr "API 키 테스트"
 #: src/pages/McpServersOverlay.tsx
 msgid "Test connection"
 msgstr "연결 테스트"
-
-#: src/pages/RoutineEditor.tsx
-msgid "Test run"
-msgstr "테스트 실행"
 
 #: src/pages/PluginSubmissionsPanel.tsx
 msgid "Testing"
@@ -7349,11 +7431,6 @@ msgstr "스누즈 해제"
 msgid "Unsnooze {0}"
 msgstr "{0} 스누즈 해제"
 
-#. placeholder {0}: pending.file.name
-#: src/pages/shell/use-composer-actions.ts
-msgid "Unsupported file type: {0}"
-msgstr "지원하지 않는 파일 형식: {0}"
-
 #: src/components/DesktopUpdates.tsx
 msgid "Up to date"
 msgstr "최신 상태"
@@ -7424,6 +7501,10 @@ msgstr "업로드"
 #: src/lib/ticket-priority.ts
 msgid "Urgent"
 msgstr "긴급"
+
+#: src/pages/routine-editor/trigger-cards.tsx
+msgid "URL"
+msgstr ""
 
 #: src/pages/settings-nav.ts
 msgid "Usage"
@@ -7619,8 +7700,6 @@ msgid "week"
 msgstr "주"
 
 #: src/lib/cron.ts
-#: src/pages/routine-editor/add-trigger-menu.tsx
-#: src/pages/RoutineSchedule.tsx
 msgid "Weekdays"
 msgstr "주중"
 

@@ -141,7 +141,71 @@ describe("ToolActivityDisclosure", () => {
   });
 });
 
+describe("ToolActivityDisclosure with failed steps", () => {
+  it("counts them in the header, so a folded card still says something went wrong", () => {
+    const html = renderToStaticMarkup(
+      <ToolActivityDisclosure live={false} stepCount={3} failedCount={1} durationMs={16_000}>
+        <ToolSteps steps={stepsOf(3)} />
+      </ToolActivityDisclosure>,
+    );
+    expect(html).toContain('data-testid="tool-activity-failed"');
+    expect(visibleText(html)).toContain("1 failed");
+  });
+
+  it("says nothing of failures when every step worked", () => {
+    expect(markup({ live: false, stepCount: 3 })).not.toContain("tool-activity-failed");
+  });
+});
+
+describe("ToolActivityDisclosure while working", () => {
+  it("shows the running time, and the current step once folded", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-11-06T00:00:05Z"));
+    const container = document.createElement("div");
+    const root = createRoot(container);
+    flushSync(() =>
+      root.render(
+        <ToolActivityDisclosure
+          live
+          stepCount={2}
+          startedAt="2026-11-06T00:00:00Z"
+          current="Open Chrome"
+        >
+          <ToolSteps steps={stepsOf(2)} />
+        </ToolActivityDisclosure>,
+      ),
+    );
+    const summary = () => container.querySelector<HTMLButtonElement>("button[aria-expanded]");
+    expect(summary()?.textContent).toContain("Working…2 tools5s");
+    expect(container.querySelector('[data-testid="tool-activity-current"]')).toBeNull();
+    flushSync(() => vi.advanceTimersByTime(60_000));
+    expect(summary()?.textContent).toContain("1m 05s");
+    flushSync(() => summary()?.click());
+    expect(container.querySelector('[data-testid="tool-activity-current"]')?.textContent).toBe(
+      "Open Chrome",
+    );
+    root.unmount();
+    vi.useRealTimers();
+  });
+});
+
 describe("ToolSteps", () => {
+  it("shows every step once the earlier ones are opened", () => {
+    const container = document.createElement("div");
+    const root = createRoot(container);
+    flushSync(() =>
+      root.render(
+        <ToolSteps steps={stepsOf(LIVE_TOOL_STEP_WINDOW + 3)} limit={LIVE_TOOL_STEP_WINDOW} />,
+      ),
+    );
+    flushSync(() =>
+      container.querySelector<HTMLButtonElement>('[data-testid="tool-rows-hidden"]')?.click(),
+    );
+    expect(container.querySelector('[data-testid="tool-rows-hidden"]')).toBeNull();
+    expect(container.textContent).toContain("step-0");
+    root.unmount();
+  });
+
   it("lists only the last steps and counts the earlier ones when limited", () => {
     const steps = stepsOf(LIVE_TOOL_STEP_WINDOW + 3);
     const html = renderToStaticMarkup(
@@ -176,6 +240,33 @@ describe("ToolSteps", () => {
     expect(all).not.toContain("earlier");
     expect(fits).not.toContain("earlier");
     for (let i = 0; i < 9; i++) expect(all).toContain(`step-${i}<`);
+  });
+
+  it("says what a step did in place of the tool's name", () => {
+    const html = renderToStaticMarkup(
+      <ToolSteps
+        steps={[
+          { label: "Shell", count: 1, detail: "Running: uname -sr" },
+          { label: "Browser act", count: 3, detail: "Using the page" },
+          { label: "Save event", count: 1 },
+        ]}
+      />,
+    );
+    expect(visibleText(html)).toBe("✓ Running: uname -sr ✓ Using the page ×3 ✓ Save event");
+    expect(html).toContain('title="Running: uname -sr"');
+  });
+
+  it("marks a failed step and says why under it", () => {
+    const html = renderToStaticMarkup(
+      <ToolSteps
+        steps={[
+          { label: "Shell", count: 1, detail: "Running: make", error: "exit code 2: no rule" },
+          { label: "Read file", count: 1, detail: "Reading notes.md" },
+        ]}
+      />,
+    );
+    expect(visibleText(html)).toBe("✕ Running: make exit code 2: no rule ✓ Reading notes.md");
+    expect(html).toContain('data-testid="tool-step-error"');
   });
 
   it("shows what the bot wrote before a step above it", () => {

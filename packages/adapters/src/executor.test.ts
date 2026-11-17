@@ -410,6 +410,28 @@ describe("run workspace checkpoint", () => {
     expect(persist).toHaveBeenCalledOnce();
   });
 
+  it("lets the save follow the reply only for an unsaved computer that keeps its own disk", async () => {
+    const keeps = createRunWorkspaceCheckpoint(
+      async () => undefined,
+      computer,
+      undefined,
+      () => Promise.resolve(true),
+    );
+    const loses = createRunWorkspaceCheckpoint(async () => undefined, computer);
+    const unknown = createRunWorkspaceCheckpoint(
+      async () => undefined,
+      computer,
+      undefined,
+      () => Promise.reject(new Error("provider is down")),
+    );
+
+    await expect(keeps.canFollowReply()).resolves.toBe(false);
+    for (const checkpoint of [keeps, loses, unknown]) checkpoint.markDirty();
+    await expect(keeps.canFollowReply()).resolves.toBe(true);
+    await expect(loses.canFollowReply()).resolves.toBe(false);
+    await expect(unknown.canFollowReply()).resolves.toBe(false);
+  });
+
   it("marks materialized steering files for checkpointing", async () => {
     const persist = vi.fn(async () => undefined);
     const checkpoint = createRunWorkspaceCheckpoint(persist, computer);
@@ -1955,6 +1977,19 @@ describe("persistentComputerInstruction", () => {
     expect(instruction).toContain("Use computer_observe and computer_act");
     expect(instruction).toContain("Use open_path and launch_app");
     expect(instruction).toContain("Use the file tools and shell");
+    expect(instruction).toContain("report only what the screen shows");
+  });
+
+  it("asks for a look at the screen before a claim only when the bot can observe it", () => {
+    const instruction = (disabled: string[]) =>
+      persistentComputerInstruction({
+        heldForTakeover: false,
+        graphicalToolsAllowed: true,
+        graphical: true,
+        disabled: new Set(disabled),
+      });
+    expect(instruction(["launch_app"])).toContain("report only what the screen shows");
+    expect(instruction(["computer_observe"])).not.toContain("report only what the screen shows");
   });
 
   it("does not prescribe a disabled shell or observe tool", () => {

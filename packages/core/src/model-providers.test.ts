@@ -10,6 +10,7 @@ import {
   credentialForModel,
   filterModelChoices,
   groupModelChoices,
+  maxTokensFieldForThinking,
   pickCatalogModelId,
   popularModelProvidersFirst,
   resolveSelectableModelId,
@@ -556,5 +557,19 @@ describe("connectionMaxTokensField", () => {
     expect(connectionMaxTokensField("openai-compatible", 8_000)).toBe("8000");
     expect(connectionMaxTokensField("anthropic", undefined)).toBe("");
     expect(connectionMaxTokensField("anthropic", 2_000)).toBe("2000");
+  });
+});
+
+describe("maxTokensFieldForThinking", () => {
+  it("gives a thinking model room for its thinking and takes it back when thinking is off", () => {
+    expect(maxTokensFieldForThinking("4096", true)).toBe("32768");
+    expect(maxTokensFieldForThinking("32768", false)).toBe("4096");
+  });
+
+  it("keeps a number the user typed", () => {
+    expect(maxTokensFieldForThinking("8000", true)).toBe("8000");
+    expect(maxTokensFieldForThinking("8000", false)).toBe("8000");
+    expect(maxTokensFieldForThinking("", true)).toBe("");
+    expect(maxTokensFieldForThinking("4096", false)).toBe("4096");
   });
 });

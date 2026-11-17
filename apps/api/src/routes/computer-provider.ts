@@ -1,6 +1,10 @@
 import {
   getAccountComputerSettings,
   getComputerProviderSettings,
+  listAccountCloudComputers,
+  listCloudComputerChoices,
+  removeCloudComputer,
+  saveCloudComputer,
   updateAccountComputerSettings,
   updateComputerProviderSettings,
 } from "../computer-provider-config.js";
@@ -22,6 +26,20 @@ export function computerProviderRoutes(ctx: RouterContext) {
         ),
         update: authed.computerProvider.account.update.handler(({ context, input }) =>
           updateAccountComputerSettings(deps, context.actor, input),
+        ),
+      },
+      cloud: {
+        list: authed.computerProvider.cloud.list.handler(({ context }) =>
+          listAccountCloudComputers(deps, context.actor),
+        ),
+        choices: authed.computerProvider.cloud.choices.handler(({ context }) =>
+          listCloudComputerChoices(deps, context.actor),
+        ),
+        save: authed.computerProvider.cloud.save.handler(({ context, input }) =>
+          saveCloudComputer(deps, context.actor, input),
+        ),
+        remove: authed.computerProvider.cloud.remove.handler(({ context, input }) =>
+          removeCloudComputer(deps, context.actor, input.id),
         ),
       },
     },

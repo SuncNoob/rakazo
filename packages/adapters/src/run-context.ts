@@ -10,6 +10,7 @@ import type {
   WebProvider,
 } from "@rakazo/adapter-kit";
 import type { ComputerMode, MessageBlock, ReplyMode } from "@rakazo/contracts";
+import type { ToolStepOutcome } from "@rakazo/core";
 import { createStreamingRedactor } from "@rakazo/core";
 import { toolEffectIdempotencyKey } from "@rakazo/core/node/approval-effect-key";
 import type { Bot, Computer, effectiveMemoryScope, Run, Task, Thread } from "@rakazo/db";
@@ -67,6 +68,12 @@ export interface RunComputerUseState {
   screenRelease: ScreenRelease | undefined;
 }
 
+/** A tool call waiting to become a step: what it did and, once known, why it failed. */
+export interface PendingToolStep extends ToolStepOutcome {
+  name: string;
+  executionId: string;
+}
+
 export interface ReplyState {
   assembled: string;
   currentTextSegment: string;
@@ -91,6 +98,8 @@ export interface ReplyState {
   lastDiscardedMidTurnNarration: string;
   explicitNoResponse: boolean;
   assistantTurnText: string;
+  /** Live text of this assistant turn held back while it could still be only the sentinel. */
+  heldLiveText: string;
   midTurnUserTexts: string[];
   midTurnProgressCount: number;
   turnStartedAtMs: number;
@@ -117,7 +126,7 @@ export interface ReplyState {
    * Tool calls that land mid-sentence wait here until the narration catches up to a
    * sentence boundary, so the step chips never render in the middle of a clause.
    */
-  pendingToolNames: string[];
+  pendingTools: PendingToolStep[];
   pendingProgress: string;
   lastProgressAt: number;
   hasStreamedText: boolean;
@@ -171,6 +180,10 @@ export interface RunState {
   toolCallStreak: LoopGuardStreak;
   /** Result fingerprints of finished calls, read when the next call is tracked. */
   toolResults: Map<string, string>;
+  /** The steps each call became, so a failure that arrives later lands on them. */
+  toolSteps: Map<string, { names: string[]; detail?: string }>;
+  /** Failures of calls not yet queued as steps: a call can finish before its event is handled. */
+  toolFailures: Map<string, string>;
   /** Consecutive `computer_act`/`browser_act` batches over the action limit, this one included. */
   overLimitActionCalls: number;
   /**

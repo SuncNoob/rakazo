@@ -38,7 +38,11 @@ export function embeddableScreenUrl(url: string | null): string | null {
     // An embedded desktop is drawn by its Web SDK in a page this server serves. Its one-time login
     // code rides in the fragment so it never reaches a server log.
     if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-      return `${page.origin}${COMPUTER_SCREEN_PATH}#${parsed.searchParams.toString()}`;
+      const params = new URLSearchParams(parsed.searchParams);
+      // The SDK shows its own loading and reconnect text in the app's language.
+      const lang = typeof document === "undefined" ? "" : document.documentElement.lang;
+      if (lang) params.set("lang", lang);
+      return `${page.origin}${COMPUTER_SCREEN_PATH}#${params.toString()}`;
     }
     // The server that served this page proxies /novnc/. Keep the frame on this origin even when the
     // API's WEB_ORIGIN names another host for it (localhost vs 127.0.0.1), as the CSP frames 'self'.
@@ -73,6 +77,18 @@ export function sameEmbeddedComputerScreen(current: string | null, next: string 
     );
   } catch {
     return false;
+  }
+}
+
+/** The side panel's small copy of a Wuying screen, which streams lighter than the full view. */
+export function previewScreenUrl(url: string | null): string | null {
+  if (!url) return url;
+  try {
+    return new URL(url, window.location.href).pathname === COMPUTER_SCREEN_PATH
+      ? `${url}&preview=1`
+      : url;
+  } catch {
+    return url;
   }
 }
 

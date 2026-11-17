@@ -1,4 +1,7 @@
 export const ZH_MESSAGES: Record<string, string> = {
+  "Runs on": "运行于",
+  "Cloud computer": "云电脑",
+  "Default ({name})": "默认（{name}）",
   Snooze: "稍后提醒",
   Snoozed: "已暂缓",
   Unsnooze: "取消暂缓",

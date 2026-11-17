@@ -64,6 +64,10 @@ export interface AppEnv {
   clientIpHeader: string;
   signupsEnabled: string | undefined;
   signupAllowlist: string | undefined;
+  /** Accounts this deployment takes before sign-up closes; unset means no limit. */
+  maxUsers?: number;
+  /** People using the app at once before someone new waits; unset means no limit. */
+  maxOnlineUsers?: number;
   encryptionKey: string;
   contentEncryption: boolean;
   dataDir: string;
@@ -263,6 +267,8 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
     clientIpHeader: optional(source.CLIENT_IP_HEADER)?.toLowerCase() ?? "x-forwarded-for",
     signupsEnabled: source.SIGNUPS_ENABLED,
     signupAllowlist: source.SIGNUP_ALLOWLIST,
+    maxUsers: positiveLimit(source.RAKAZO_MAX_USERS),
+    maxOnlineUsers: positiveLimit(source.RAKAZO_MAX_ONLINE_USERS),
     encryptionKey: resolveEncryptionKey(source),
     contentEncryption: resolveContentEncryption(source),
     dataDir: source.DATA_DIR ?? "./data",
@@ -465,4 +471,9 @@ function androidCertFingerprints(value: string | undefined): string[] {
     }
     return hex.toUpperCase().match(/../g)!.join(":");
   });
+}
+
+function positiveLimit(value: string | undefined) {
+  const parsed = Number.parseInt(value ?? "", 10);
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : undefined;
 }

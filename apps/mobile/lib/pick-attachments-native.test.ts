@@ -108,27 +108,21 @@ describe("native attachment reads", () => {
 
   it("fills remaining slots after rejected documents without changing order", async () => {
     const assets = [
-      document("unknown.unsupported", "application/x-unsupported"),
       document("large.txt"),
       document("first.txt"),
       document("second.txt"),
       document("extra.txt"),
     ];
     file.size = 1;
-    file.sizes[assets[1]!.uri] = 3 * 1024 * 1024;
+    file.sizes[assets[0]!.uri] = 3 * 1024 * 1024;
     vi.mocked(DocumentPicker.getDocumentAsync).mockResolvedValue({ canceled: false, assets });
 
     const result = await pickDocuments(2, 2 * 1024 * 1024);
 
-    expect(file.base64.mock.calls.map(([uri]) => uri)).toEqual([
-      assets[0]!.uri,
-      assets[2]!.uri,
-      assets[3]!.uri,
-    ]);
+    expect(file.base64.mock.calls.map(([uri]) => uri)).toEqual([assets[1]!.uri, assets[2]!.uri]);
     expect(result.attachments.map((item) => item.name)).toEqual(["first.txt", "second.txt"]);
     expect(result.attachments[0]!.id).not.toBe(result.attachments[1]!.id);
     expect(result.skipped).toEqual([
-      { name: "unknown.unsupported", reason: "unsupported type" },
       { name: "large.txt", reason: "over 2 MiB" },
       { name: "extra.txt", reason: "max 4 attachments" },
     ]);

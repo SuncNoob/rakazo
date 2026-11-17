@@ -152,6 +152,7 @@ import { marketingEmailRoutes, sendWelcomeEmail } from "./marketing-email.js";
 import { moveMcpArgsIntoSecrets } from "./mcp-args-migration.js";
 import { startMessagingRuntime } from "./messaging-runtime.js";
 import { monitoringRoutes } from "./monitoring.js";
+import { createOnlineLimit } from "./online-limit.js";
 import { pluginSubmissionRoutes } from "./plugin-submissions.js";
 import { sendReferralEmails } from "./referral-email.js";
 import { mountApiRequestBodyLimits, rpcBodyLimit } from "./request-body-limit.js";
@@ -509,6 +510,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
     webOrigin: env.webOrigin,
     signupsEnabled: env.signupsEnabled,
     signupAllowlist: env.signupAllowlist,
+    maxUsers: env.maxUsers,
     singleAccount: Boolean(env.desktopStackToken),
     email,
     logger: authLibraryLogger("auth.request.failed"),
@@ -930,6 +932,9 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
     sandboxProvider: env.sandboxProvider,
     prisma,
   });
+  const onlineLimit = env.maxOnlineUsers
+    ? createOnlineLimit(prisma, env.maxOnlineUsers)
+    : undefined;
   const requestSession = async (request: Request) => {
     // The bearer plugin turns a signed `Authorization: Bearer` into the session cookie.
     const session = await auth.api.getSession({ headers: request.headers });
@@ -942,7 +947,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
         session.session.id,
       ),
     );
-    return actor && { actor, sessionId: session.session.id };
+    return actor && { actor, sessionId: session.session.id, email: session.user.email };
   };
   const sessionActor = async (request: Request) => (await requestSession(request))?.actor ?? null;
   if (userDeviceHub && userDevices) {
@@ -982,11 +987,17 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
     if (actor) {
       enrichLogContext({ "user.id": actor.userId, "space.id": actor.spaceId });
     }
+    // Admins always get in, so a full deployment can still be managed.
+    const full =
+      session && onlineLimit && !env.adminEmails.includes(session.email.toLowerCase())
+        ? !(await onlineLimit.admit({ id: session.sessionId, userId: session.actor.userId }))
+        : false;
     const { matched, response } = await rpc.handle(c.req.raw, {
       prefix: "/rpc",
       context: {
         actor,
         sessionId: session?.sessionId,
+        full,
         signal: c.req.raw.signal,
         // Same user in the same space, so leaving the space also ends a stream.
         // A database failure rejects this check; only a missing membership is unauthorized.

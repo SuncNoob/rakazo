@@ -22,3 +22,14 @@ describe("Rakazo skill", () => {
     }
   });
 });
+
+describe("built-in skills", () => {
+  it("have unique names and descriptions short enough for the / picker", () => {
+    const names = BUILTIN_AGENT_SKILLS.map((skill) => skill.name.toLowerCase());
+    expect(new Set(names).size).toBe(names.length);
+    for (const skill of BUILTIN_AGENT_SKILLS) {
+      expect(skill.description.length, skill.name).toBeLessThanOrEqual(72);
+      expect(skill.content.startsWith("---\n")).toBe(true);
+    }
+  });
+});

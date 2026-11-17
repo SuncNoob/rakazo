@@ -54,6 +54,7 @@ import { deleteAgentSecret, listAgentSecrets, putAgentSecret } from "../agent-se
 import { botEmailAddress, botEmailAddresses, claimBotEmailAddress } from "../bot-email-address.js";
 import { changedBotSettings } from "../bot-setting-analytics.js";
 import { createBotFromTemplate, listBotTemplates } from "../bot-templates.js";
+import { resolveCloudComputerChoice } from "../computer-provider-config.js";
 import { requireIdentityConfirmation } from "../identity-confirmation.js";
 import { managedAppCatalog } from "../onboarding.js";
 import type { RouterDeps } from "../router.js";
@@ -522,9 +523,21 @@ export function botsRoutes(ctx: RouterContext) {
         const bot = await repos.getBot(context.actor, input.botId);
         if (!bot.computer) throw new IsolationError();
         const currentMode = bot.computer.scope === "dedicated" ? "dedicated" : "team";
-        if (currentMode === input.mode) {
+        const currentCloud = bot.cloudComputerId ?? null;
+        // A Private Computer is one bot's own machine, never a shared cloud computer.
+        const asked =
+          input.mode === "team"
+            ? input.cloudComputerId === undefined
+              ? currentCloud
+              : input.cloudComputerId
+            : null;
+        const cloud =
+          asked && asked !== currentCloud
+            ? await resolveCloudComputerChoice(deps, context.actor, bot.userId, asked)
+            : asked;
+        if (currentMode === input.mode && cloud === currentCloud) {
           try {
-            return await repos.setBotComputer(context.actor, bot.id, input.mode);
+            return await repos.setBotComputer(context.actor, bot.id, input.mode, cloud);
           } catch (error) {
             throw mapSpaceLifecycleError(error);
           }
@@ -579,7 +592,7 @@ export function botsRoutes(ctx: RouterContext) {
             });
             await recordComputerRunEnd(deps.prisma, bot.computer, "stopped");
           }
-          const updated = await repos.setBotComputer(context.actor, bot.id, input.mode);
+          const updated = await repos.setBotComputer(context.actor, bot.id, input.mode, cloud);
           deps.analytics?.capture(context.actor.userId, {
             name: "bot_setting_changed",
             setting: "computer",

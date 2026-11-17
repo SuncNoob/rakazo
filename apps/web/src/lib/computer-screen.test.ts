@@ -5,6 +5,7 @@ import {
   embeddableScreenUrl,
   isProxiedScreenUrl,
   loadComputerScreen,
+  previewScreenUrl,
   probeScreen,
   probeScreenStatus,
   sameEmbeddedComputerScreen,
@@ -139,6 +140,19 @@ describe("embeddableScreenUrl", () => {
       ),
     ).toBe(
       "http://localhost:5173/computer-screen/screen.html#desktop_id=ecd-1&auth_code=once&view_only=true",
+    );
+  });
+
+  it("tells the Wuying page the app's language, and which copy is the small preview", () => {
+    vi.stubGlobal("window", { location: { href: "http://localhost:5173/chat" } });
+    vi.stubGlobal("document", { documentElement: { lang: "zh-CN" } });
+    const url = embeddableScreenUrl("wuying://desktop?desktop_id=ecd-1&auth_code=once");
+    expect(url).toBe(
+      "http://localhost:5173/computer-screen/screen.html#desktop_id=ecd-1&auth_code=once&lang=zh-CN",
+    );
+    expect(previewScreenUrl(url)).toBe(`${url}&preview=1`);
+    expect(previewScreenUrl("http://localhost:5173/novnc/a/vnc.html")).toBe(
+      "http://localhost:5173/novnc/a/vnc.html",
     );
   });
 

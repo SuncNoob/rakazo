@@ -46,7 +46,7 @@ export const wuyingComputerSettings = {
     return descriptor.verify(values);
   },
   async verifyConnection(values: Record<string, string>, signal: AbortSignal) {
-    const [{ WuyingOpenApi }, { WuyingMcpTools }] = await Promise.all([
+    const [{ WuyingOpenApi }, { WuyingMcpTools, detectWuyingPlatform }] = await Promise.all([
       import("./wuying-openapi.js"),
       import("./wuying-sandbox.js"),
     ]);
@@ -63,10 +63,10 @@ export const wuyingComputerSettings = {
     const status = await control.desktopStatus(settings.desktopId, signal);
     if (status === null) throw new Error("Desktop unavailable");
     await control.authCode(settings.endUserId, signal);
+    // The same question a computer asks first, so a desktop it could not use fails here.
     if (status === "Running")
-      await new WuyingMcpTools({ url: settings.mcpUrl, token: settings.mcpToken }).call(
-        "env_get",
-        { name: "USERPROFILE" },
+      await detectWuyingPlatform(
+        new WuyingMcpTools({ url: settings.mcpUrl, token: settings.mcpToken }),
         signal,
       );
   },

@@ -48,6 +48,8 @@ export const ComputerStatusSchema = z.object({
   shared: z.boolean().optional(),
   /** True when another person in the Space has control, so this viewer only watches. */
   controlledByOther: z.boolean().optional(),
+  /** Whether the computer powers off after a while idle; false keeps it on around the clock. */
+  idleSleep: z.boolean().optional(),
 });
 export type ComputerStatus = z.infer<typeof ComputerStatusSchema>;
 
@@ -86,6 +88,61 @@ export const ComputerProviderUpdateSchema = z.object({
   values: z.record(z.string().max(64), z.string().trim().max(4096)).default({}),
 });
 export type ComputerProviderUpdate = z.infer<typeof ComputerProviderUpdateSchema>;
+
+/**
+ * The deployment's own computers as a cloud computer: every account sees it and no one edits it
+ * here. A bot chooses it by this id.
+ */
+export const DEPLOYMENT_CLOUD_COMPUTER_ID = "deployment";
+
+/** A cloud computer bots can choose: one saved in Settings, or the deployment's own. Secrets are never returned. */
+export const CloudComputerSchema = z.object({
+  id: Id,
+  name: z.string(),
+  provider: z.string(),
+  /** Saved by an admin for every account; otherwise it belongs to the signed-in account. */
+  shared: z.boolean(),
+  /** Whether the signed-in account may change or remove it. */
+  editable: z.boolean(),
+  /** Its field values and which secrets are saved, only for an account that may edit it. */
+  values: z.record(z.string(), z.string()),
+  savedSecrets: z.record(z.string(), z.boolean()),
+});
+export type CloudComputer = z.infer<typeof CloudComputerSchema>;
+
+export const CloudComputerListSchema = z.object({
+  computers: z.array(CloudComputerSchema),
+  /** Where this account's bots run when they chose none; null when unavailable. */
+  defaultId: Id.nullable(),
+  /** Providers a cloud computer can be added on. */
+  providers: z.array(ComputerProviderDescriptorSchema),
+  /** Whether the signed-in account may save cloud computers for every account. */
+  canShare: z.boolean(),
+  /** False on deployments that run every computer on their own provider. */
+  available: z.boolean(),
+});
+export type CloudComputerList = z.infer<typeof CloudComputerListSchema>;
+
+/** What a bot in the current space can run on. */
+export const CloudComputerChoicesSchema = z.object({
+  /** The computer a bot that chose none runs on. */
+  defaultName: z.string(),
+  /** Every other one it can choose; empty when there is nothing to choose. */
+  computers: z.array(z.object({ id: Id, name: z.string() })),
+});
+export type CloudComputerChoices = z.infer<typeof CloudComputerChoicesSchema>;
+
+export const CloudComputerSaveSchema = z.object({
+  /** The cloud computer to change; omitted to add one. */
+  id: Id.optional(),
+  /** Admins only, and only when adding: save it for every account. */
+  shared: z.boolean().optional(),
+  name: z.string().trim().min(1).max(60),
+  provider: z.string().trim().min(1).max(64),
+  /** Blank secret fields keep the ones already saved. */
+  values: z.record(z.string().max(64), z.string().trim().max(4096)).default({}),
+});
+export type CloudComputerSave = z.infer<typeof CloudComputerSaveSchema>;
 
 /** The vCPUs and memory each computer size provides. */
 export const COMPUTER_SIZE_SPECS: Record<ComputerSize, { vcpus: number; memoryGb: number }> = {

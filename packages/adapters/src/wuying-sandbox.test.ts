@@ -1,11 +1,13 @@
+import { createHash } from "node:crypto";
 import type * as TimersPromises from "node:timers/promises";
 import type { ComputerRef, ProcessEvent } from "@rakazo/adapter-kit";
-import { WorkspaceTooLargeError } from "@rakazo/adapter-kit";
+import { SandboxUnresponsiveError, WorkspaceTooLargeError } from "@rakazo/adapter-kit";
 import { describe, expect, it, vi } from "vitest";
 import { isSandboxGoneError } from "./sandbox-errors.js";
 import { assertSandboxWorkspaceContract, provisionPrepared } from "./sandbox-test-support.js";
-import { psLiteral, quoteWindowsArgument, windowsKeyChord } from "./wuying-sandbox.js";
-import { FAKE_PROFILE, FakeWuyingDesktop } from "./wuying-sandbox.test-support.js";
+import { psLiteral, quoteWindowsArgument, windowsKeyChord } from "./wuying-platform.js";
+import { detectWuyingPlatform } from "./wuying-sandbox.js";
+import { FAKE_HOME, FAKE_PROFILE, FakeWuyingDesktop } from "./wuying-sandbox.test-support.js";
 
 // Power polling advances a virtual clock, so start and stop tests run instantly.
 vi.mock("node:timers/promises", async (importOriginal) => ({
@@ -73,6 +75,188 @@ describe("WuyingSandboxProvider", () => {
     expect(desktop.control).toEqual(["start", "stop", "stop", "start"]);
   });
 
+  it("waits for the gateway a freshly started desktop brings up after it reports Running", async () => {
+    vi.useFakeTimers();
+    try {
+      const desktop = new FakeWuyingDesktop();
+      desktop.status = "Stopped";
+      desktop.gatewayDownCalls = 3;
+      const provisioned = desktop.provider().provision({ botId: "bot", homePath: "/h" }, ctx);
+      await vi.advanceTimersByTimeAsync(9_000);
+      expect((await provisioned).started).toBe(true);
+      expect(desktop.gatewayDownCalls).toBe(0);
+
+      const down = new FakeWuyingDesktop();
+      down.gatewayDownCalls = Number.POSITIVE_INFINITY;
+      const failed = expect(
+        down.provider().provision({ botId: "bot", homePath: "/h" }, ctx),
+      ).rejects.toThrow("The computer gateway could not be reached");
+      await vi.advanceTimersByTimeAsync(33_000);
+      await failed;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("writes a large file in pieces and joins them on the computer", async () => {
+    const desktop = new FakeWuyingDesktop();
+    const provider = desktop.provider();
+    const computer = await provisionPrepared(provider, { botId: "bot", homePath: "/h" }, ctx);
+    const scripts: string[] = [];
+    desktop.exec = (args) => {
+      scripts.push(String((args.args as string[]).at(-1)));
+      return { status: "completed", exit_code: 0, stdout: "", stderr: "" };
+    };
+    desktop.calls.length = 0;
+    // 600 KiB: four pieces of at most 192 KiB, each its own gateway call.
+    const content = new Uint8Array(600 * 1024).fill(7);
+    await provider.writeFile(computer, { path: "out/big.bin", content }, ctx);
+    const writes = desktop.calls
+      .filter((call) => call.tool === "fs_write")
+      .map((call) => ({
+        name: String(call.args.path).split("\\").pop() ?? "",
+        size: Buffer.from(String(call.args.data), "base64").byteLength,
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    // Each write names its own pieces, so two writes of one file never share them.
+    const stem = /^big\.bin\.[0-9a-f]{8}/.exec(writes[0]?.name ?? "")?.[0];
+    expect(writes).toEqual([
+      { name: `${stem}.part0`, size: 192 * 1024 },
+      { name: `${stem}.part1`, size: 192 * 1024 },
+      { name: `${stem}.part2`, size: 192 * 1024 },
+      { name: `${stem}.part3`, size: 24 * 1024 },
+    ]);
+    // Joined in order beside the target, checked whole, then moved over it.
+    expect(scripts[0]).toContain("$i -lt 4");
+    expect(scripts[0]).toContain(`-ne '${createHash("sha256").update(content).digest("hex")}'`);
+    expect(scripts[0]).toMatch(/\[IO\.File\]::Move\('[^']+\.joined', '[^']+\\big\.bin'\)$/);
+    expect(scripts[1]).toMatch(/^for \(\$i = 0; \$i -lt 4; .*Remove-Item/);
+    // A file other than an attachment never looks in Downloads.
+    expect(scripts.some((script) => script.includes("Downloads"))).toBe(false);
+  });
+
+  it("writes a small file in one call", async () => {
+    const desktop = new FakeWuyingDesktop();
+    const provider = desktop.provider();
+    const computer = await provisionPrepared(provider, { botId: "bot", homePath: "/h" }, ctx);
+    desktop.calls.length = 0;
+    await provider.writeFile(
+      computer,
+      { path: "notes/a.txt", content: new TextEncoder().encode("hello") },
+      ctx,
+    );
+    expect(desktop.calls.filter((call) => call.tool === "fs_write")).toHaveLength(1);
+    expect(desktop.calls.some((call) => call.tool === "process_exec")).toBe(false);
+  });
+
+  it("sends a piece again when the gateway drops it", async () => {
+    const desktop = new FakeWuyingDesktop();
+    const provider = desktop.provider();
+    const computer = await provisionPrepared(provider, { botId: "bot", homePath: "/h" }, ctx);
+    desktop.exec = () => ({ status: "completed", exit_code: 0, stdout: "", stderr: "" });
+    const call = desktop.call.bind(desktop);
+    let drops = 1;
+    const sent: string[] = [];
+    desktop.call = async (tool, args) => {
+      if (tool === "fs_write") {
+        sent.push(String(args.path).split(".").pop() ?? "");
+        if (String(args.path).endsWith(".part1") && drops-- > 0)
+          throw new SandboxUnresponsiveError("The computer did not answer fs_write");
+      }
+      return call(tool, args);
+    };
+    const content = new Uint8Array(400 * 1024);
+    await provider.writeFile(computer, { path: "out/big.bin", content }, ctx);
+    expect(sent.sort()).toEqual(["part0", "part1", "part1", "part2"]);
+
+    // Dropped twice, the write stops and no further pieces are sent.
+    drops = 2;
+    sent.length = 0;
+    await expect(
+      provider.writeFile(
+        computer,
+        { path: "out/big.bin", content: new Uint8Array(4096 * 1024) },
+        ctx,
+      ),
+    ).rejects.toThrow("did not answer");
+    expect(sent.length).toBeLessThan(10);
+  });
+
+  it("takes an attachment the person already sent through the screen from Downloads", async () => {
+    const desktop = new FakeWuyingDesktop();
+    const provider = desktop.provider();
+    const computer = await provisionPrepared(provider, { botId: "bot", homePath: "/h" }, ctx);
+    const scripts: string[] = [];
+    desktop.exec = (args) => {
+      const script = String((args.args as string[]).at(-1));
+      scripts.push(script);
+      return { status: "completed", exit_code: 0, stdout: "moved\r\n", stderr: "" };
+    };
+    desktop.calls.length = 0;
+    const content = new Uint8Array(400 * 1024).fill(1);
+    await provider.writeFile(computer, { path: "attachments/art123.docx", content }, ctx);
+    // Moved into place only when it is the same file, so nothing is sent through the gateway again.
+    const sent = psLiteral(`${FAKE_PROFILE}\\Downloads\\rakazo-attachment-art123.docx`);
+    expect(scripts[0]).toContain(`(Get-Item -LiteralPath ${sent}).Length -eq ${400 * 1024}`);
+    expect(scripts[0]).toContain(`-eq '${createHash("sha256").update(content).digest("hex")}'`);
+    // Ones no run took are cleared, and only ones the screen sent.
+    expect(scripts[0]).toContain("-Filter 'rakazo-attachment-*' -File");
+    expect(desktop.calls.filter((call) => call.tool === "fs_write")).toEqual([]);
+
+    // Not there, or not the same file: written as usual.
+    desktop.exec = (args) => {
+      scripts.push(String((args.args as string[]).at(-1)));
+      return { status: "completed", exit_code: 0, stdout: "", stderr: "" };
+    };
+    await provider.writeFile(computer, { path: "attachments/art456.pdf", content }, ctx);
+    // 400 KiB: three pieces.
+    expect(desktop.calls.filter((call) => call.tool === "fs_write")).toHaveLength(3);
+  });
+
+  it("writes an attachment as usual when taking it from Downloads fails", async () => {
+    const desktop = new FakeWuyingDesktop();
+    const provider = desktop.provider();
+    const computer = await provisionPrepared(provider, { botId: "bot", homePath: "/h" }, ctx);
+    desktop.exec = (args) =>
+      String((args.args as string[]).at(-1)).includes("Downloads")
+        ? { status: "completed", exit_code: 1, stdout: "", stderr: "The file is in use" }
+        : { status: "completed", exit_code: 0, stdout: "", stderr: "" };
+    desktop.calls.length = 0;
+    await provider.writeFile(
+      computer,
+      { path: "attachments/art789.zip", content: new TextEncoder().encode("zip") },
+      ctx,
+    );
+    expect(desktop.calls.filter((call) => call.tool === "fs_write")).toHaveLength(1);
+  });
+
+  it("stops a write when joining the pieces fails", async () => {
+    const desktop = new FakeWuyingDesktop();
+    const provider = desktop.provider();
+    const computer = await provisionPrepared(provider, { botId: "bot", homePath: "/h" }, ctx);
+    const scripts: string[] = [];
+    desktop.exec = (args) => {
+      const script = String((args.args as string[]).at(-1));
+      scripts.push(script);
+      return script.includes("IO.File]::Create")
+        ? {
+            status: "completed",
+            exit_code: 1,
+            stdout: "",
+            // PowerShell follows the message with the script it came from.
+            stderr:
+              "The file did not arrive whole\r\nAt line:1 char:300\r\n+ $ErrorActionPreference",
+          }
+        : { status: "completed", exit_code: 0, stdout: "", stderr: "" };
+    };
+    const failed = await provider
+      .writeFile(computer, { path: "out/big.bin", content: new Uint8Array(300 * 1024) }, ctx)
+      .catch((error: Error) => error.message);
+    expect(failed).toBe("The file did not arrive whole");
+    // The pieces and the unfinished join are removed.
+    expect(scripts.at(-1)).toMatch(/part' \+ \$i\) -Force .*\.joined' -Force/);
+  });
+
   it("saves a workspace without dependency folders, and reports one too large to save", async () => {
     const desktop = new FakeWuyingDesktop();
     const provider = desktop.provider();
@@ -99,6 +283,65 @@ describe("WuyingSandboxProvider", () => {
         }));
       })(),
     ).rejects.toBeInstanceOf(WorkspaceTooLargeError);
+  });
+
+  it("reads a large file and a whole workspace several pieces at once, in order", async () => {
+    const desktop = new FakeWuyingDesktop();
+    const provider = desktop.provider();
+    const computer = await provisionPrepared(provider, { botId: "bot", homePath: "/h" }, ctx);
+    // Five pieces of 32 KiB and a short last one, each byte telling where it belongs.
+    const large = Uint8Array.from({ length: 5 * 32 * 1024 + 5 }, (_, at) => (at * 31) % 251);
+    const names = ["a.bin", "b/c.txt", "b/d.txt", "e.bin", "f.txt", "g.txt", "h.txt", "i.txt"];
+    for (const path of names) {
+      const content = path.endsWith(".bin") ? large : new TextEncoder().encode(path);
+      await provider.writeFile(computer, { path, content }, ctx);
+    }
+    const answer = desktop.call.bind(desktop);
+    let reading = 0;
+    let most = 0;
+    let failing: string | undefined;
+    let short = false;
+    vi.spyOn(desktop, "call").mockImplementation(async (tool, args) => {
+      if (tool !== "fs_read") return answer(tool, args);
+      // A gateway may hand back less than it was asked for.
+      if (short && args.offset === 64 * 1024) return answer(tool, { ...args, max_bytes: 100 });
+      reading += 1;
+      most = Math.max(most, reading);
+      // Later pieces answer sooner, so order cannot come from arrival.
+      const wait = 8 - Math.floor(Number(args.offset ?? 0) / (32 * 1024));
+      await new Promise((resolve) => setTimeout(resolve, wait));
+      reading -= 1;
+      if (failing && String(args.path).endsWith(failing)) throw new Error("read refused");
+      return answer(tool, args);
+    });
+
+    expect(await provider.readFile(computer, "a.bin", ctx)).toEqual(large);
+    // Everything after the first piece, which tells the size, is asked for together.
+    expect(most).toBe(5);
+    // A piece that comes back short is followed from where it ended, leaving no gap.
+    short = true;
+    expect(await provider.readFile(computer, "a.bin", ctx)).toEqual(large);
+    short = false;
+
+    most = 0;
+    const saved = [];
+    for await (const file of provider.exportWorkspace(computer, ctx)) saved.push(file);
+    expect(saved.map((file) => file.path)).toEqual(names);
+    expect(saved[0]?.content).toEqual(large);
+    expect(saved[3]?.content).toEqual(large);
+    expect(new TextDecoder().decode(saved[2]?.content)).toBe("b/d.txt");
+    // Eight files at once to begin with, then ten pieces of the two large ones wait for eight lanes.
+    expect(most).toBe(8);
+
+    failing = "f.txt";
+    const paths: string[] = [];
+    await expect(
+      (async () => {
+        for await (const file of provider.exportWorkspace(computer, ctx)) paths.push(file.path);
+      })(),
+    ).rejects.toThrow("read refused");
+    // The files before the one that failed still arrive, in order.
+    expect(paths).toEqual(["a.bin", "b/c.txt", "b/d.txt", "e.bin"]);
   });
 
   it("escapes every quote PowerShell reads as a single quote", () => {
@@ -150,7 +393,13 @@ describe("WuyingSandboxProvider", () => {
       { botId: "b", homePath: "/h" },
       ctx,
     );
-    desktop.exec = () => ({ status: "timeout", exit_code: 1, stdout: "", stderr: "" });
+    desktop.exec = () => ({
+      status: "timeout",
+      exit_code: null,
+      outcome_unknown: true,
+      stdout: "",
+      stderr: "",
+    });
     expect((await run(desktop, computer, ["ping.exe"])).at(-1)).toEqual({
       type: "exit",
       code: 124,
@@ -353,5 +602,346 @@ describe("WuyingSandboxProvider", () => {
       ctx,
     );
     expect(await provider.workspaceDirectories(computer, { action: "list" }, ctx)).toEqual([]);
+  });
+});
+
+describe("WuyingSandboxProvider on a Linux desktop", () => {
+  const linux = async (botId = "bot") => {
+    const desktop = new FakeWuyingDesktop("linux");
+    const provider = desktop.provider();
+    const computer = await provisionPrepared(provider, { botId, homePath: "/h" }, ctx);
+    return { desktop, provider, computer };
+  };
+  const scripts = (desktop: FakeWuyingDesktop) =>
+    desktop.calls
+      .filter((call) => call.tool === "process_exec" && call.args.program === "/bin/sh")
+      .map((call) => String((call.args.args as string[]).at(-1)));
+
+  it("meets the shared workspace contract", async () => {
+    const { provider, computer } = await linux("portable");
+    await assertSandboxWorkspaceContract(provider, computer, ctx);
+  });
+
+  it("tells a Linux desktop from a Windows one by the home folder its gateway reports", async () => {
+    expect(await detectWuyingPlatform(new FakeWuyingDesktop(), ctx.signal)).toMatchObject({
+      os: "win32",
+      profile: FAKE_PROFILE,
+      shell: "powershell.exe",
+    });
+    const desktop = new FakeWuyingDesktop("linux");
+    expect(await detectWuyingPlatform(desktop, ctx.signal)).toMatchObject({
+      os: "linux",
+      profile: FAKE_HOME,
+      shell: "/bin/bash",
+    });
+    // One that reports neither home folder is not a desktop a computer can use.
+    const homeless = new FakeWuyingDesktop("linux");
+    homeless.call = async (_tool, args) => ({ data: { name: args.name, value: "" }, images: [] });
+    await expect(detectWuyingPlatform(homeless, ctx.signal)).rejects.toThrow("no home folder");
+    // And one that cannot be reached says so, rather than passing for the other OS.
+    const down = new FakeWuyingDesktop("linux");
+    down.gatewayDownCalls = 1;
+    await expect(detectWuyingPlatform(down, ctx.signal)).rejects.toBeInstanceOf(
+      SandboxUnresponsiveError,
+    );
+  });
+
+  it("says what the desktop runs and has as a task begins, looking again only after a while", async () => {
+    const { desktop, provider, computer } = await linux("bot-a");
+    let answer: string | undefined =
+      "system=Ubuntu 24.04.4 LTS\npython3=Python 3.12.3\npython=\ngit=installed\n";
+    desktop.exec = (args) => {
+      // A login shell, so the survey finds what a bot's command finds.
+      expect([args.program, (args.args as string[])[0]]).toEqual(["/bin/bash", "-lc"]);
+      if (answer === undefined) throw new Error("the desktop did not answer");
+      return { status: "completed", exit_code: 0, stdout: answer, stderr: "" };
+    };
+    const looks = () => desktop.calls.filter((call) => call.tool === "process_exec").length;
+    const before = looks();
+    const now = vi.spyOn(Date, "now").mockReturnValue(1_000_000);
+    const survey = {
+      system: "Ubuntu 24.04.4 LTS",
+      programs: { python3: "3.12.3", python: null, git: "" },
+    };
+    const base = { platform: "linux", home: `${FAKE_HOME}/rakazo/bot-a`, shell: "/bin/bash" };
+
+    try {
+      expect(await provider.environment(computer, ctx)).toEqual({ ...base, ...survey });
+      // Tasks that start close together share one look.
+      now.mockReturnValue(1_020_000);
+      expect(await provider.environment(computer, ctx)).toEqual({ ...base, ...survey });
+      expect(looks() - before).toBe(1);
+
+      // A later task looks again, and sees what changed.
+      now.mockReturnValue(1_040_000);
+      answer = "system=Ubuntu 24.04.4 LTS\npython3=Python 3.12.3\npython=Python 3.12.3\n";
+      expect(await provider.environment(computer, ctx)).toMatchObject({
+        programs: { python3: "3.12.3", python: "3.12.3" },
+      });
+      expect(looks() - before).toBe(2);
+
+      // A look that fails leaves the last one standing rather than nothing.
+      now.mockReturnValue(1_080_000);
+      answer = undefined;
+      expect(await provider.environment(computer, ctx)).toMatchObject({
+        ...base,
+        programs: { python3: "3.12.3", python: "3.12.3" },
+      });
+
+      // A caller that stops waiting still learns the system, shell and home at once.
+      now.mockReturnValue(1_120_000);
+      desktop.exec = undefined;
+      const stopped = AbortSignal.abort();
+      vi.spyOn(desktop, "call").mockImplementationOnce(() => new Promise(() => undefined));
+      expect(await provider.environment(computer, { ...ctx, signal: stopped })).toMatchObject(base);
+    } finally {
+      now.mockRestore();
+    }
+  });
+
+  it("keeps each computer's home in its own folder under the user's home", async () => {
+    const { desktop, provider, computer } = await linux("bot-a");
+    expect(desktop.has(`${FAKE_HOME}/rakazo/bot-a`)).toBe(true);
+    expect(await provider.environment(computer, ctx)).toEqual({
+      platform: "linux",
+      home: `${FAKE_HOME}/rakazo/bot-a`,
+      shell: "/bin/bash",
+    });
+    // Names Windows reserves are ordinary files here, and case tells two files apart.
+    const text = (value: string) => new TextEncoder().encode(value);
+    await provider.writeFile(computer, { path: "notes/aux.txt", content: text("a") }, ctx);
+    await provider.writeFile(computer, { path: "notes/AUX.txt", content: text("b") }, ctx);
+    expect((await provider.listFiles(computer, "notes", ctx)).map((file) => file.path)).toEqual([
+      "notes/aux.txt",
+      "notes/AUX.txt",
+    ]);
+    await expect(provider.listFiles(computer, "../bot-b", ctx)).rejects.toThrow("escapes");
+    await provisionPrepared(provider, { botId: "bot-b", homePath: "/h" }, ctx);
+    await provider.destroy(computer, ctx);
+    expect(desktop.has(`${FAKE_HOME}/rakazo/bot-a`)).toBe(false);
+    expect(desktop.has(`${FAKE_HOME}/rakazo/bot-b`)).toBe(true);
+  });
+
+  it("lets two writes make the same new folder at once", async () => {
+    for (const os of ["linux", "win32"] as const) {
+      const desktop = new FakeWuyingDesktop(os);
+      const provider = desktop.provider();
+      const computer = await provisionPrepared(provider, { botId: "bot", homePath: "/h" }, ctx);
+      desktop.calls.length = 0;
+      const text = (value: string) => new TextEncoder().encode(value);
+      // Both find the folder missing; the gateway refuses the second one's fs_mkdir.
+      await Promise.all([
+        provider.writeFile(computer, { path: "shared/a.txt", content: text("a") }, ctx),
+        provider.writeFile(computer, { path: "shared/b.txt", content: text("b") }, ctx),
+      ]);
+      expect(desktop.calls.filter((call) => call.tool === "fs_mkdir")).toHaveLength(2);
+      expect((await provider.listFiles(computer, "shared", ctx)).map((file) => file.path)).toEqual([
+        "shared/a.txt",
+        "shared/b.txt",
+      ]);
+    }
+  });
+
+  it("runs commands as given, removing unset variables in the command itself", async () => {
+    const { desktop, provider, computer } = await linux();
+    desktop.exec = () => ({ status: "completed", exit_code: 3, stdout: "out", stderr: "err" });
+    const events: ProcessEvent[] = [];
+    for await (const event of provider.execute(
+      computer,
+      {
+        argv: ["/bin/bash", "-lc", "echo 中文"],
+        cwd: "work",
+        env: { A: "1" },
+        unsetEnv: ["TOKEN"],
+        timeoutMs: 30_000,
+      },
+      ctx,
+    ))
+      events.push(event);
+    expect(events).toEqual([
+      { type: "stdout", data: "out" },
+      { type: "stderr", data: "err" },
+      { type: "exit", code: 3 },
+    ]);
+    expect(desktop.calls.findLast((call) => call.tool === "process_exec")?.args).toMatchObject({
+      program: "env",
+      args: ["-u", "TOKEN", "--", "/bin/bash", "-lc", "echo 中文"],
+      cwd: `${FAKE_HOME}/rakazo/bot/work`,
+      env: { A: "1" },
+    });
+  });
+
+  it("runs a command allowed over a minute detached and streams its output", async () => {
+    const { desktop, provider, computer } = await linux();
+    desktop.background = { stdout: "第 1 行\n", stderr: "warn", code: 7, polls: 2 };
+    const events: ProcessEvent[] = [];
+    for await (const event of provider.execute(
+      computer,
+      { argv: ["/bin/bash", "-lc", "npm install && echo 'it''s done'"], timeoutMs: 600_000 },
+      ctx,
+    ))
+      events.push(event);
+    expect(events).toEqual([
+      { type: "stdout", data: "第 1 行\n" },
+      { type: "stderr", data: "warn" },
+      { type: "exit", code: 7 },
+    ]);
+    expect(desktop.calls.some((call) => call.tool === "process_exec")).toBe(false);
+    // The command reaches the shell whole, quotes included.
+    expect(desktop.backgroundCommand).toBe("npm install && echo 'it''s done'");
+    const launch = desktop.calls.find((call) => call.tool === "app_start");
+    expect(launch?.args).toMatchObject({ program: "/bin/sh", cwd: `${FAKE_HOME}/rakazo/bot` });
+    const script = String((launch?.args.args as string[] | undefined)?.[0]);
+    expect(script).toMatch(new RegExp(`^${FAKE_HOME}/rakazo/\\.runs/[0-9a-f-]{36}/run\\.sh$`));
+    expect(desktop.has(script.slice(0, script.lastIndexOf("/")))).toBe(false);
+  });
+
+  it("ends a detached command's whole session when its run is cancelled", async () => {
+    const { desktop, provider, computer } = await linux();
+    desktop.background = { stdout: "started", code: null };
+    const abort = new AbortController();
+    const events: ProcessEvent[] = [];
+    await expect(
+      (async () => {
+        for await (const event of provider.execute(
+          computer,
+          { argv: ["sleep", "600"], timeoutMs: 600_000 },
+          { ...ctx, signal: abort.signal },
+        )) {
+          events.push(event);
+          abort.abort(new Error("cancelled"));
+        }
+      })(),
+    ).rejects.toThrow("cancelled");
+    expect(events).toEqual([{ type: "stdout", data: "started" }]);
+    // Stopping the launcher alone would leave the command itself running.
+    const after = desktop.calls.slice(desktop.calls.findIndex((call) => call.tool === "app_stop"));
+    expect(after.map((call) => call.tool)).toEqual(["app_stop", "process_exec", "fs_delete"]);
+    expect(scripts(desktop).at(-1)).toMatch(
+      new RegExp(`^kill -s KILL -- "-\\$\\(cat '${FAKE_HOME}/rakazo/\\.runs/[^']+/pid'\\)"$`),
+    );
+  });
+
+  it("writes a large file in pieces, joins them with the shell and marks it executable", async () => {
+    const { desktop, provider, computer } = await linux();
+    desktop.calls.length = 0;
+    // 600 KiB: four pieces of at most 192 KiB, each its own gateway call.
+    const content = new Uint8Array(600 * 1024).fill(7);
+    await provider.writeFile(computer, { path: "out/big.bin", content, executable: true }, ctx);
+    const writes = desktop.calls
+      .filter((call) => call.tool === "fs_write" && String(call.args.path).includes(".part"))
+      .map((call) => ({
+        name: String(call.args.path).split("/").pop() ?? "",
+        size: Buffer.from(String(call.args.data), "base64").byteLength,
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    const stem = /^big\.bin\.[0-9a-f]{8}/.exec(writes[0]?.name ?? "")?.[0];
+    expect(writes).toEqual([
+      { name: `${stem}.part0`, size: 192 * 1024 },
+      { name: `${stem}.part1`, size: 192 * 1024 },
+      { name: `${stem}.part2`, size: 192 * 1024 },
+      { name: `${stem}.part3`, size: 24 * 1024 },
+    ]);
+    const target = `${FAKE_HOME}/rakazo/bot/out/big.bin`;
+    const [join, remove, mark] = scripts(desktop);
+    // Joined in order beside the target, checked whole, then moved over it.
+    expect(join).toContain(`s='${target}.${stem?.slice(-8)}'`);
+    expect(join).toContain('[ "$i" -lt 4 ]');
+    expect(join).toContain(`= ${createHash("sha256").update(content).digest("hex")} ]`);
+    expect(join?.endsWith(`mv -f -- "$s.joined" '${target}'`)).toBe(true);
+    expect(remove).toContain('rm -f -- "$s.part$i"');
+    // Files carry the bit here, so a bot can run what was written.
+    expect(mark).toBe(`chmod +x -- '${target}'`);
+    expect(desktop.read(`${FAKE_HOME}/rakazo/bot/.rakazo-executables.json`)?.toString()).toBe(
+      '["out/big.bin"]',
+    );
+  });
+
+  it("stops a write when joining the pieces fails", async () => {
+    const { desktop, provider, computer } = await linux();
+    const ran: string[] = [];
+    desktop.exec = (args) => {
+      const script = String((args.args as string[]).at(-1));
+      ran.push(script);
+      return script.startsWith("set -e")
+        ? {
+            status: "completed",
+            exit_code: 1,
+            stdout: "",
+            stderr: "The file did not arrive whole\n",
+          }
+        : { status: "completed", exit_code: 0, stdout: "", stderr: "" };
+    };
+    await expect(
+      provider.writeFile(
+        computer,
+        { path: "out/big.bin", content: new Uint8Array(300 * 1024) },
+        ctx,
+      ),
+    ).rejects.toThrow("The file did not arrive whole");
+    // The pieces and the unfinished join are removed.
+    expect(ran.at(-1)).toMatch(/rm -f -- "\$s\.joined"$/);
+  });
+
+  it("takes an attachment the person already sent through the screen from Downloads", async () => {
+    const { desktop, provider, computer } = await linux();
+    desktop.exec = () => ({ status: "completed", exit_code: 0, stdout: "moved\n", stderr: "" });
+    desktop.calls.length = 0;
+    const content = new Uint8Array(400 * 1024).fill(1);
+    await provider.writeFile(computer, { path: "attachments/art123.docx", content }, ctx);
+    const [adopt] = scripts(desktop);
+    expect(adopt).toContain("xdg-user-dir DOWNLOAD");
+    expect(adopt).toContain(`f="$d"/'rakazo-attachment-art123.docx'`);
+    expect(adopt).toContain(`-eq ${400 * 1024} ]`);
+    expect(adopt).toContain(`= ${createHash("sha256").update(content).digest("hex")} ]`);
+    expect(desktop.calls.filter((call) => call.tool === "fs_write")).toEqual([]);
+  });
+
+  it("presses single keys natively and sends chords through xdotool", async () => {
+    const { desktop, provider, computer } = await linux();
+    await provider.act(
+      computer,
+      {
+        actions: [
+          { kind: "key", key: "Return" },
+          { kind: "key", key: "c", modifiers: ["ctrl"] },
+          { kind: "key", key: "ctrl+shift+Left" },
+          { kind: "key", key: "r", modifiers: ["super"] },
+        ],
+        observe: false,
+      },
+      ctx,
+    );
+    expect(
+      desktop.calls.filter((call) => call.tool === "input_keyboard").map((call) => call.args),
+    ).toEqual([{ key: "Enter", action: "press" }]);
+    expect(desktop.sentKeys).toEqual(["ctrl+c", "ctrl+shift+Left", "super+r"]);
+    expect(desktop.calls.findLast((call) => call.tool === "fs_delete")?.args.path).toMatch(
+      /\/rakazo\/\.runs\//,
+    );
+  });
+
+  it("types ASCII text and refuses anything else before typing any of it", async () => {
+    const { desktop, provider, computer } = await linux();
+    const type = (text: string) =>
+      provider.act(computer, { actions: [{ kind: "clipboard", text }], observe: false }, ctx);
+    await type("ls -la ~/Documents");
+    await expect(type("打开 report.docx")).rejects.toThrow("ASCII characters only");
+    expect(
+      desktop.calls.filter((call) => call.tool === "input_text").map((call) => call.args.text),
+    ).toEqual(["ls -la ~/Documents"]);
+  });
+
+  it("opens a workspace path with the desktop's own opener", async () => {
+    const { desktop, provider, computer } = await linux();
+    await provider.act(
+      computer,
+      { actions: [{ kind: "open", path: "report.pdf" }], observe: false },
+      ctx,
+    );
+    expect(desktop.calls.findLast((call) => call.tool === "app_start")?.args).toEqual({
+      program: "xdg-open",
+      args: [`${FAKE_HOME}/rakazo/bot/report.pdf`],
+    });
   });
 });

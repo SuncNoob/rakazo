@@ -490,6 +490,55 @@ it("closes the computer view on Escape, but not on the Escape that ends an IME c
   expect(state.computerOpen).toBe(false);
 });
 
+it("shows the new machine's screen when the bot moves to another cloud computer", async () => {
+  const desktops: Record<string, string> = { "": "ecd-windows", ubuntu: "ecd-ubuntu" };
+  let chosen = "";
+  screenUrlFactory = () =>
+    `wuying://desktop?desktop_id=${desktops[chosen]}&region_id=cn-hangzhou&auth_code=code-${++codes}&view_only=true`;
+  const refreshThread = vi.fn(async () => ({ computer: { state: "running" } }) as never);
+  function Controls({ cloudComputerId }: { cloudComputerId: string | null }) {
+    state = useComputerState({
+      rpc: { computer: { screenUrl } } as never,
+      panel: "computer",
+      activeId: "bot-1",
+      activeBotId: { current: "bot-1" },
+    });
+    useComputerControls({
+      rpc: { computer: { screenUrl } } as never,
+      state,
+      panel: "computer",
+      active: { id: "bot-1", cloudComputerId } as never,
+      bots: [],
+      botsRef: { current: [] },
+      activeBotId: { current: "bot-1" },
+      activeGroupId: { current: undefined },
+      runStatus: undefined,
+      sandboxProvider: undefined,
+      refreshThread,
+      refreshGroupThread: vi.fn(),
+      onUpgrade: vi.fn(),
+    });
+    return null;
+  }
+  const desktop = () => /desktop_id=([^&]+)/.exec(state.screenUrl ?? "")?.[1] ?? null;
+  await act(async () => root.render(<Controls cloudComputerId={null} />));
+  await act(async () => vi.advanceTimersByTimeAsync(0));
+  expect(desktop()).toBe("ecd-windows");
+  expect(refreshThread).toHaveBeenCalledTimes(1);
+
+  // Chosen under the screen: the old machine's picture goes, and the new one is read.
+  chosen = "ubuntu";
+  await act(async () => root.render(<Controls cloudComputerId="ubuntu" />));
+  await act(async () => vi.advanceTimersByTimeAsync(0));
+  expect(refreshThread).toHaveBeenCalledTimes(2);
+  expect(desktop()).toBe("ecd-ubuntu");
+
+  // The same choice again reads nothing new.
+  await act(async () => root.render(<Controls cloudComputerId="ubuntu" />));
+  await act(async () => vi.advanceTimersByTimeAsync(0));
+  expect(refreshThread).toHaveBeenCalledTimes(2);
+});
+
 it("offers Upgrade instead of a retry once the computer hours are spent", async () => {
   const onUpgrade = vi.fn();
   function Controls() {

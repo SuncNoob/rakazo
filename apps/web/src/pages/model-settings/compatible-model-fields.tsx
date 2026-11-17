@@ -1,6 +1,10 @@
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import type { ThinkingLevel } from "@rakazo/contracts";
-import { compatibleThinkingLevels, toggleEnabledModelId } from "@rakazo/core";
+import {
+  compatibleThinkingLevels,
+  maxTokensFieldForThinking,
+  toggleEnabledModelId,
+} from "@rakazo/core";
 import {
   Button,
   Checkbox,
@@ -291,6 +295,7 @@ export function CompatibleModelFields({
         onReasoningChange={(value) => {
           selectionRevisionRef.current += 1;
           setReasoning(value);
+          setMaxTokens(maxTokensFieldForThinking(maxTokens, value));
           if (!value) setThinkingLevel(null);
           setNotice(null);
         }}

@@ -37,6 +37,7 @@ import {
   renderableMessageBlocks,
   shouldRenderToolCard,
   toolStepCount,
+  toolStepFailures,
 } from "../../lib/tool-activity-view";
 import { ReplyLine } from "./chat-context";
 import { FALLBACK_BOT_COLOR, previewMessageText } from "./chat-shared";
@@ -254,7 +255,11 @@ export const MessageView = memo(function MessageView({
         <>
           {messageContext}
           <div className="relative">
-            <ToolOnlyNarration blocks={visibleNarrationBlocks} live={isLive} />
+            <ToolOnlyNarration
+              blocks={visibleNarrationBlocks}
+              live={isLive}
+              startedAt={message.createdAt}
+            />
             {hoverActions}
           </div>
         </>
@@ -277,7 +282,10 @@ export const MessageView = memo(function MessageView({
                       key={i}
                       live={isLive}
                       stepCount={toolStepCount(block.steps)}
+                      failedCount={toolStepFailures(block.steps)}
                       durationMs={block.durationMs}
+                      startedAt={message.createdAt}
+                      current={block.steps.at(-1)?.detail ?? block.steps.at(-1)?.label}
                     >
                       <ToolSteps
                         steps={block.steps}

@@ -83,6 +83,7 @@ function inboxBot(): Bot {
     preview: "",
     status: "idle",
     computerMode: "team",
+    cloudComputerId: null,
     updatedAt: "2026-10-07T00:00:00.000Z",
     createdAt: "2026-10-07T00:00:00.000Z",
     voiceId: null,

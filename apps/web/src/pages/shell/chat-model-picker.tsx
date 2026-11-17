@@ -19,17 +19,24 @@ import { useId, useMemo, useState } from "react";
 import { TextOnlyMark } from "../../components/TextOnlyMark";
 import { useListSearch } from "../../lib/use-list-search";
 
-/** A chat's model: a native select, or a searchable list once there are too many to scan. */
+/**
+ * A chat's model: a native select, or a searchable list once there are too many to scan. Compact
+ * is the composer's small button, always searchable.
+ */
 export function ChatModelPicker({
   id,
   choices,
   value,
   onChange,
+  compact = false,
+  disabled = false,
 }: {
   id: string;
   choices: readonly ChatModelChoice[];
   value: string;
   onChange: (key: string) => void;
+  compact?: boolean;
+  disabled?: boolean;
 }) {
   const { t } = useLingui();
   const imagesHintId = useId();
@@ -42,7 +49,7 @@ export function ChatModelPicker({
   const textOnly = selected?.images === false;
   const imagesHint = <span id={imagesHintId} hidden>{t`Can't read images`}</span>;
 
-  if (!showSearch) {
+  if (!compact && !showSearch) {
     return (
       <div className="mt-2 flex items-center gap-2">
         {imagesHint}
@@ -78,21 +85,27 @@ export function ChatModelPicker({
       {imagesHint}
       <PopoverTrigger
         id={id}
+        disabled={disabled}
+        aria-label={compact ? t`Model: ${selected?.label ?? ""}` : undefined}
         aria-describedby={textOnly ? imagesHintId : undefined}
-        className="mt-2 flex h-8 w-full items-center justify-between gap-2 rounded-lg border border-input bg-transparent pr-2.5 pl-2.5 text-start text-body text-foreground outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30 dark:hover:bg-input/50"
+        className={
+          compact
+            ? "flex h-8 max-w-44 items-center gap-1 rounded-full px-2.5 text-start text-label text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-40"
+            : "mt-2 flex h-8 w-full items-center justify-between gap-2 rounded-lg border border-input bg-transparent pr-2.5 pl-2.5 text-start text-body text-foreground outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30 dark:hover:bg-input/50"
+        }
       >
         <span className="min-w-0 truncate">{selected?.label}</span>
         <span className="flex shrink-0 items-center gap-2 text-muted-foreground">
           {textOnly ? <TextOnlyMark /> : null}
-          <ChevronDownIcon className="size-4" aria-hidden="true" />
+          <ChevronDownIcon className={compact ? "size-3.5" : "size-4"} aria-hidden="true" />
         </span>
       </PopoverTrigger>
       {open ? (
         <PopoverContent
-          align="start"
-          side="bottom"
+          align={compact ? "end" : "start"}
+          side={compact ? "top" : "bottom"}
           collisionAvoidance={{ side: "flip", align: "shift", fallbackAxisSide: "none" }}
-          className="w-(--anchor-width) max-h-(--available-height) gap-0 overflow-hidden bg-popover p-0 opacity-100 animate-none! backdrop-filter-none"
+          className={`${compact ? "w-72" : "w-(--anchor-width)"} max-h-(--available-height) gap-0 overflow-hidden bg-popover p-0 opacity-100 animate-none! backdrop-filter-none`}
         >
           <Command
             shouldFilter={false}

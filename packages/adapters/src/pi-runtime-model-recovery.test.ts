@@ -31,7 +31,11 @@ vi.mock("./pi-openai-compatible-provider.js", () => ({
 }));
 
 import { PiAgentRuntime } from "./pi-runtime.js";
-import { continuationOverlap, continuationRepeat } from "./pi-runtime-fallback.js";
+import {
+  continuationOverlap,
+  continuationRepeat,
+  refusedOutputCeiling,
+} from "./pi-runtime-fallback.js";
 
 // A plain model with a card ceiling above the 4k completion default, and a reasoning model
 // already at its 32k default with the input reserve as the limit.
@@ -562,6 +566,78 @@ describe("a tool call cut at the output limit", () => {
     await expect(run(input)).rejects.toThrow(MODEL_OUTPUT_LIMIT_ERROR);
     expect(providerState.stream).toHaveBeenCalledTimes(4);
     expect(input.executeTool).not.toHaveBeenCalled();
+  });
+
+  describe("on an OpenAI-compatible connection, whose saved limit is where output starts", () => {
+    const compatible = model("openai-compatible", "qwen-max", {
+      reasoning: false,
+      maxTokens: 4_096,
+    });
+    beforeEach(() => {
+      providerState.models.set(
+        "openai-compatible/qwen-max",
+        compatible as unknown as Record<string, unknown>,
+      );
+    });
+
+    it("gives the re-issue double the saved limit", async () => {
+      providerState.stream
+        .mockImplementationOnce(() => truncated(compatible))
+        .mockImplementationOnce(() => toolCall(compatible, "whole"))
+        .mockImplementation(() => reply(compatible, "Done."));
+      const input = request(compatible, { maxTokens: 4_096 });
+      const events = await run(input);
+      expect(sentOptions().map((options) => options.maxTokens)).toEqual([4_096, 8_192, 4_096]);
+      expect(input.executeTool).toHaveBeenCalledOnce();
+      expect(events.at(-1)).toEqual({ type: "done", text: "Done." });
+    });
+
+    it("takes the largest limit the endpoint names when it refuses the raise", async () => {
+      providerState.stream
+        .mockImplementationOnce(() => truncated(compatible))
+        .mockImplementationOnce(() =>
+          thinkingOnly(compatible, "error", "400 Range of max_tokens should be [1, 6000]"),
+        )
+        .mockImplementationOnce(() => toolCall(compatible, "whole"))
+        .mockImplementation(() => reply(compatible, "Done."));
+      const input = request(compatible, { maxTokens: 4_096 });
+      const events = await run(input);
+      expect(sentOptions().map((options) => options.maxTokens)).toEqual([
+        4_096, 8_192, 6_000, 4_096,
+      ]);
+      expect(input.executeTool).toHaveBeenCalledOnce();
+      expect(events.at(-1)).toEqual({ type: "done", text: "Done." });
+    });
+
+    it("goes back to the saved limit when the refusal names none", async () => {
+      providerState.stream
+        .mockImplementationOnce(() => truncated(compatible))
+        .mockImplementationOnce(() => thinkingOnly(compatible, "error", "400 invalid request"))
+        .mockImplementationOnce(() => toolCall(compatible, "whole"))
+        .mockImplementation(() => reply(compatible, "Done."));
+      await run(request(compatible, { maxTokens: 4_096 }));
+      expect(sentOptions().map((options) => options.maxTokens)).toEqual([
+        4_096, 8_192, 4_096, 4_096,
+      ]);
+    });
+  });
+});
+
+describe("refusedOutputCeiling", () => {
+  it("reads the endpoint's own limit from a max-tokens refusal", () => {
+    expect(refusedOutputCeiling("Range of max_tokens should be [1, 8192]", 4_096, 16_384)).toBe(
+      8_192,
+    );
+    expect(
+      refusedOutputCeiling("max_completion_tokens must be <= 12,000 for this model", 4_096, 16_384),
+    ).toBe(12_000);
+  });
+
+  it("keeps the saved limit when the refusal names no usable one", () => {
+    expect(refusedOutputCeiling("Range of max_tokens should be [1, 2048]", 4_096, 8_192)).toBe(
+      4_096,
+    );
+    expect(refusedOutputCeiling("request 6000 failed", 4_096, 8_192)).toBe(4_096);
   });
 });
 

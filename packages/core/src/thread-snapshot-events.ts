@@ -289,7 +289,8 @@ function reduce(prev: LiveThreadSnapshot, event: ThreadSnapshotEvent): LiveThrea
     return {
       ...prev,
       cursor,
-      messages: [...remaining, liveRow(prev, event, liveId, blocks)],
+      // The live reply keeps its first time, so its running clock counts from the start.
+      messages: [...remaining, liveRow(prev, event, liveId, blocks, previous?.createdAt)],
     };
   }
   if (event.type === "agent.tool.completed") return advanced();
@@ -382,6 +383,7 @@ function liveRow(
   event: ThreadSnapshotEvent,
   id: string,
   blocks: ThreadMessage["blocks"],
+  startedAt?: LiveThreadMessage["createdAt"],
 ): LiveThreadMessage {
   return {
     id,
@@ -390,7 +392,7 @@ function liveRow(
     blocks,
     botId: event.botId,
     runId: event.runId,
-    createdAt: event.createdAt,
+    createdAt: startedAt ?? event.createdAt,
   };
 }
 

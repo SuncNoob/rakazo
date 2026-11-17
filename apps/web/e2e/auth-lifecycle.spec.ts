@@ -115,11 +115,14 @@ test(
     );
     await page.setViewportSize({ width: 320, height: 640 });
     await page.goto("/");
-    await expect(page).toHaveURL(/\/sign-up$/);
-    await expect(page.getByRole("heading", { name: "Create your Rakazo" })).toBeVisible();
+    const main = page.getByRole("main");
+    await expect(
+      main.getByRole("heading", { name: "Hire a bot coworker", level: 1 }),
+    ).toBeVisible();
+    await expect(main.getByRole("link", { name: "Create account" }).first()).toBeVisible();
     await expect(page.locator("body")).toHaveJSProperty("scrollWidth", 320);
-    await captureScreenshot(page, testInfo, "logged-out-sign-up-phone");
-    await page.getByRole("link", { name: "Sign in", exact: true }).click();
+    await captureScreenshot(page, testInfo, "logged-out-welcome-phone");
+    await main.getByRole("link", { name: "Sign in", exact: true }).first().click();
     await expect(page).toHaveURL(/\/sign-in$/);
     await expect(page.getByRole("heading", { name: "Sign in to Rakazo" })).toBeVisible();
   },
@@ -198,9 +201,13 @@ test("logout protects bot deep links and sign-in restores the session", async ({
   expect(pageErrors).toEqual([]);
   // Someone who has signed in here before reopens the app to sign in, not to a new account.
   await page.goto("/");
-  await expect(page).toHaveURL(/\/sign-in$/);
-  await expect(page.getByRole("heading", { name: "Sign in to Rakazo" })).toBeVisible();
-  await captureScreenshot(page, testInfo, "37-logged-out-returning");
+  await expect(page.locator('[data-rakazo-surface="welcome"]')).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Hire a bot coworker" })).toBeVisible();
+  await page.getByRole("main").getByRole("link", { name: "Create account" }).first().click();
+  await expect(page).toHaveURL(/\/sign-up$/);
+  await expect(page.getByRole("heading", { name: "Create your Rakazo" })).toBeVisible();
+  await page.goto("/");
+  await captureScreenshot(page, testInfo, "37-logged-out-welcome");
 
   await page.goto(protectedBotPath);
   await page.waitForURL((url) => url.pathname === "/sign-in");

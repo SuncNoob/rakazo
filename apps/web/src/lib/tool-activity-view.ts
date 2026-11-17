@@ -6,6 +6,11 @@ export function toolStepCount(steps: readonly { count: number }[]): number {
   return steps.reduce((total, step) => total + step.count, 0);
 }
 
+/** How many of the steps failed. */
+export function toolStepFailures(steps: readonly { error?: string }[]): number {
+  return steps.filter((step) => step.error).length;
+}
+
 /**
  * Only a `steps` block becomes a card, and only when the preference is on.
  * A `progress` block marked `activity: true` never renders, in either mode.

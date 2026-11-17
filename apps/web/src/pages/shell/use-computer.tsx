@@ -34,6 +34,7 @@ import {
   screenFrameMessage,
   screenFrameStarted,
 } from "../../lib/computer-screen";
+import { onScreenUpload } from "../../lib/computer-screen-upload";
 import type { Panel } from "../../lib/right-panel-state";
 import type { createSpaceRpc } from "../../lib/rpc";
 import {
@@ -165,6 +166,14 @@ export function useComputerState({
   useEffect(() => {
     screenRefocus.current.forget();
   }, [screenUrl, computerOpen]);
+  useEffect(() => {
+    // Attachments for the bot whose Wuying desktop this frame shows go through its Web SDK.
+    if (!screenFrame || !screenUrl?.startsWith("wuying:")) return;
+    return onScreenUpload((botId, file) => {
+      if (botId === computerBotIdRef.current)
+        screenFrame.contentWindow?.postMessage({ rakazoUpload: file }, "*");
+    });
+  }, [screenFrame, screenUrl]);
   useEffect(() => {
     // Only a mounted frame resets the error: its own failure unmounts it, and Retry remounts it.
     if (!screenFrame) return;
@@ -670,6 +679,9 @@ export function useComputerControls({
     await refreshComputerScreen(targetBotId);
   }
 
+  // The cloud computer the bot runs on. Another one is another machine, with its own screen.
+  const cloudComputerId = active?.cloudComputerId ?? null;
+  const shownCloudComputer = useRef<{ botId?: string; id: string | null }>({ id: null });
   useEffect(() => {
     if (panel !== "computer") {
       autoBooted.current = null;
@@ -677,6 +689,16 @@ export function useComputerControls({
     }
     if (!active) return;
     const botId = active.id;
+    const moved =
+      shownCloudComputer.current.botId === botId &&
+      shownCloudComputer.current.id !== cloudComputerId;
+    shownCloudComputer.current = { botId, id: cloudComputerId };
+    if (moved) {
+      // The screen showing is the machine the bot left: drop it, and read and start the new one.
+      autoBooted.current = null;
+      computerCacheRef.current.delete(botId);
+      setScreenUrl(null);
+    }
     // Opening the panel is a fresh try at a screen that failed.
     screenAwaitsRetry.current = false;
     let cancelled = false;
@@ -700,7 +722,7 @@ export function useComputerControls({
     return () => {
       cancelled = true;
     };
-  }, [panel, active?.id]);
+  }, [panel, active?.id, cloudComputerId]);
 
   useEffect(() => {
     setComputerOpen(false);

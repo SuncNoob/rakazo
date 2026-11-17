@@ -15,7 +15,7 @@ import {
 } from "@rakazo/core";
 import { Button } from "@rakazo/ui-web";
 import { Box, Plus } from "lucide-react";
-import type { ClipboardEvent, ComponentProps, RefObject } from "react";
+import type { ClipboardEvent, ComponentProps, ReactNode, RefObject } from "react";
 import {
   memo,
   useEffect,
@@ -29,7 +29,6 @@ import { createPortal } from "react-dom";
 import { HoldToTalkStrip, useHoldToTalk } from "../../components/composer/HoldToTalk";
 import { recordMessageSent } from "../../components/GitHubStarPrompt";
 import type { ArtifactTarget } from "../../lib/artifact-open";
-import { attachmentPickerAccept } from "../../lib/attachment-picker-accept";
 import { useCallSession } from "../../lib/call-session";
 import {
   appendComposerDraftText,
@@ -65,7 +64,6 @@ import { useComposerFileDrop } from "./use-composer-file-drop";
 import { useComposerLayout } from "./use-composer-layout";
 import { useComposerTriggers } from "./use-composer-triggers";
 
-const ATTACHMENT_ACCEPT = attachmentPickerAccept(navigator.userAgent);
 const COMPOSER_TEXT = "rk-scroll whitespace-pre-wrap break-words px-0.5 py-0.5 text-body-lg";
 const ComposerBody = memo(function Composer({
   artifactTarget,
@@ -102,6 +100,7 @@ const ComposerBody = memo(function Composer({
   onSlashAction,
   draftKey,
   enterToSend,
+  modelPicker,
   sendColors,
   docked = false,
 }: {
@@ -145,6 +144,8 @@ const ComposerBody = memo(function Composer({
   onSlashAction?: (action: SlashActionId) => void;
   draftKey: string;
   enterToSend: boolean;
+  /** Changes the chat's model, beside Send. */
+  modelPicker?: ReactNode;
   /** The bot's color, as your messages to it wear it; the send button matches them. */
   sendColors?: { background: string; foreground: string };
   /** Floating over an open page instead of sitting under the chat. */
@@ -677,7 +678,6 @@ const ComposerBody = memo(function Composer({
           ref={fileInputRef}
           type="file"
           multiple
-          accept={ATTACHMENT_ACCEPT}
           className="hidden"
           onChange={(event) => pickAttachments(event.target.files)}
         />
@@ -851,6 +851,7 @@ const ComposerBody = memo(function Composer({
           sendDisabled={sending || !canSend || disabled}
           stopDisabled={sending}
           sendColors={sendColors}
+          modelPicker={modelPicker}
           onSend={() => void send()}
           onStop={() => void onStop()}
         />

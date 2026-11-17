@@ -193,6 +193,10 @@ msgstr "{count} שנים"
 msgid "{days}d ago"
 msgstr "לפני {days} ימים"
 
+#: src/components/ToolActivityDisclosure.tsx
+msgid "{failedCount, plural, one {# failed} other {# failed}}"
+msgstr "{failedCount, plural, one {# נכשל} other {# נכשלו}}"
+
 #: src/components/markdown-copy.tsx
 msgid "{from}–{to} of {total} rows"
 msgstr "{from}–{to} מתוך {total} שורות"
@@ -701,7 +705,6 @@ msgstr "יש להוסיף שם שרת."
 msgid "Add a stdio command."
 msgstr "יש להוסיף פקודת stdio."
 
-#: src/pages/RoutineEditor.tsx
 #: src/pages/shell/use-routine-editor.ts
 msgid "Add a trigger to run this routine."
 msgstr "יש להוסיף טריגר כדי להריץ את הרוטינה הזו."
@@ -717,6 +720,10 @@ msgstr "יש להוסיף URL של שרת HTTPS."
 #: src/pages/plugins/connector-detail.tsx
 msgid "Add another"
 msgstr "הוספת עוד"
+
+#: src/components/CloudComputerSettings.tsx
+msgid "Add cloud computer"
+msgstr "הוספת מחשב ענן"
 
 #: src/components/ModelCredits.tsx
 msgid "Add credits"
@@ -813,12 +820,12 @@ msgstr "שורת כתובת 2"
 msgid "Adds"
 msgstr "מה יתווסף"
 
+#: src/lib/cron.ts
 #: src/pages/McpServerForm.tsx
 #: src/pages/model-settings/compatible-model-fields.tsx
 #: src/pages/ModelSettingsOverlay.tsx
 #: src/pages/onboarding/model-step.tsx
 #: src/pages/routine-editor/model-settings.tsx
-#: src/pages/RoutineSchedule.tsx
 #: src/pages/shell/bot-panel.tsx
 msgid "Advanced"
 msgstr "מתקדם"
@@ -1175,8 +1182,8 @@ msgid "Automated senders"
 msgstr "שולחים אוטומטיים"
 
 #: src/pages/routine-editor/trigger-cards.tsx
-msgid "Available after the routine is saved"
-msgstr "זמין אחרי שמירת הרוטינה"
+msgid "Available after saving"
+msgstr ""
 
 #: src/components/ModelCredits.tsx
 msgid "Available credits"
@@ -1590,6 +1597,7 @@ msgstr "בודק את הגדרות המחשב…"
 msgid "Checking connection…"
 msgstr "בודק חיבור…"
 
+#: src/components/CloudComputerSettings.tsx
 #: src/components/ComputersUnavailableHint.tsx
 #: src/components/DesktopUpdates.tsx
 #: src/pages/HostComputerPrompt.tsx
@@ -1761,6 +1769,11 @@ msgstr "סגירת הגדרות הקול"
 #: src/pages/memory-providers/ConnectionModeFields.tsx
 msgid "Cloud"
 msgstr "ענן"
+
+#: src/components/CloudComputerSettings.tsx
+#: src/pages/shell/cloud-computer-picker.tsx
+msgid "Cloud computer"
+msgstr "מחשב ענן"
 
 #: src/components/ConfirmIdentityDialog.tsx
 #: src/components/SecretAskCard.tsx
@@ -2072,6 +2085,7 @@ msgstr "שיחות"
 #: src/components/vault/VaultItemDetail.tsx
 #: src/pages/model-settings/connection-controls.tsx
 #: src/pages/onboarding/model-step.tsx
+#: src/pages/routine-editor/trigger-cards.tsx
 #: src/pages/shell/agent-import.tsx
 #: src/pages/shell/message-hover-actions.tsx
 msgid "Copied"
@@ -2088,6 +2102,10 @@ msgstr "העתקה"
 #: src/components/vault/BotEmailAddresses.tsx
 msgid "Copy {address}"
 msgstr "העתקת {address}"
+
+#: src/pages/routine-editor/trigger-cards.tsx
+msgid "Copy {label}"
+msgstr ""
 
 #: src/components/markdown-copy.tsx
 msgid "Copy code"
@@ -2154,6 +2172,14 @@ msgstr "לא ניתן לשנות"
 #: src/pages/AccountSettingsOverlay.tsx
 msgid "Could not change password"
 msgstr "לא ניתן לשנות את הסיסמה"
+
+#: src/pages/shell/cloud-computer-picker.tsx
+msgid "Could not change the computer"
+msgstr "לא ניתן היה להחליף את המחשב"
+
+#: src/pages/Shell.tsx
+msgid "Could not change the model"
+msgstr ""
 
 #: src/components/integrations/space-availability.tsx
 msgid "Could not change where this is available"
@@ -2289,6 +2315,10 @@ msgstr "לא ניתן למחוק את המיומנות"
 msgid "Could not delete space"
 msgstr "לא ניתן למחוק את המרחב"
 
+#: src/components/CloudComputerSettings.tsx
+msgid "Could not delete the cloud computer"
+msgstr "לא ניתן היה למחוק את מחשב הענן"
+
 #: src/pages/Artifacts.tsx
 msgid "Could not delete this artifact."
 msgstr "לא ניתן למחוק את התוצר הזה."
@@ -2373,6 +2403,7 @@ msgstr "לא ניתן לטעון את החיוב"
 msgid "Could not load bots. Reload to try again."
 msgstr "לא ניתן לטעון את הבוטים. יש לטעון מחדש כדי לנסות שוב."
 
+#: src/components/CloudComputerSettings.tsx
 #: src/components/ComputerProviderSettings.tsx
 msgid "Could not load computer settings"
 msgstr "לא ניתן לטעון את הגדרות המחשב"
@@ -2566,6 +2597,8 @@ msgstr "השמירה נכשלה"
 msgid "Could not save Auto Review"
 msgstr "לא ניתן לשמור את Auto Review"
 
+#: src/components/CloudComputerSettings.tsx
+#: src/components/ComputerMaintenanceActions.tsx
 #: src/components/ComputerProviderSettings.tsx
 msgid "Could not save computer settings"
 msgstr "לא ניתן לשמור את הגדרות המחשב"
@@ -2631,6 +2664,10 @@ msgstr "לא ניתן לשלוח את זה"
 #: src/components/VaultSettings.tsx
 msgid "Could not show the credential"
 msgstr "לא ניתן היה להציג את פרטי הגישה"
+
+#: src/pages/shell/use-routine-editor.ts
+msgid "Could not show the webhook key"
+msgstr ""
 
 #: src/components/integrations/plugin-marketplace.tsx
 msgid "Could not sign in"
@@ -2781,8 +2818,8 @@ msgid "Create organization"
 msgstr "יצירת ארגון"
 
 #: src/pages/RoutineList.tsx
-msgid "Create Routine"
-msgstr "יצירת רוטינה"
+msgid "Create routine"
+msgstr ""
 
 #: src/components/AskCard.tsx
 #: src/pages/shell/dialogs.tsx
@@ -2901,12 +2938,14 @@ msgstr "ימים"
 msgid "Decline"
 msgstr "דחייה"
 
+#: src/components/CloudComputerSettings.tsx
 #: src/components/ComputerProviderSettings.tsx
 #: src/pages/model-settings/compatible-model-fields.tsx
 #: src/pages/model-settings/role-model-picker.tsx
 #: src/pages/ModelRoleSettings.tsx
 #: src/pages/onboarding/model-step.tsx
 #: src/pages/shell/avatar-studio-popover.tsx
+#: src/pages/shell/cloud-computer-picker.tsx
 msgid "Default"
 msgstr "ברירת מחדל"
 
@@ -2915,6 +2954,10 @@ msgstr "ברירת מחדל"
 #: src/pages/shell/bot-settings-sections.tsx
 msgid "Default ({0})"
 msgstr "ברירת מחדל ({0})"
+
+#: src/pages/shell/cloud-computer-picker.tsx
+msgid "Default ({defaultName})"
+msgstr "ברירת מחדל ({defaultName})"
 
 #: src/pages/shell/agent-import-plan.tsx
 msgid "Default from Hermes"
@@ -2929,6 +2972,7 @@ msgid "Default scope"
 msgstr "היקף ברירת מחדל"
 
 #: src/components/AccountAccess.tsx
+#: src/components/CloudComputerSettings.tsx
 #: src/components/pages/PagesList.tsx
 #: src/components/PasskeySettings.tsx
 #: src/pages/Artifacts.tsx
@@ -2958,6 +3002,7 @@ msgstr "מחיקת {0}"
 #. placeholder {0}: bot.name
 #. placeholder {0}: deleting.name
 #. placeholder {0}: item.name
+#: src/components/CloudComputerSettings.tsx
 #: src/pages/McpServersOverlay.tsx
 #: src/pages/OrganizationSettingsPanel.tsx
 #: src/pages/shell/dialogs.tsx
@@ -3353,14 +3398,10 @@ msgid "Every bot in this space reads these notes and keeps them up to date."
 msgstr "כל הבוטים במרחב הזה קוראים את ההערות האלה ומעדכנים אותן."
 
 #: src/lib/cron.ts
-#: src/pages/routine-editor/add-trigger-menu.tsx
-#: src/pages/RoutineSchedule.tsx
 msgid "Every day"
 msgstr "כל יום"
 
 #: src/lib/cron.ts
-#: src/pages/routine-editor/add-trigger-menu.tsx
-#: src/pages/RoutineSchedule.tsx
 msgid "Every hour"
 msgstr "כל שעה"
 
@@ -3376,16 +3417,6 @@ msgstr "כל הודעה"
 #: src/lib/cron.ts
 msgid "Every Monday"
 msgstr "כל יום שני"
-
-#: src/pages/routine-editor/add-trigger-menu.tsx
-#: src/pages/RoutineSchedule.tsx
-msgid "Every month"
-msgstr "כל חודש"
-
-#: src/pages/routine-editor/add-trigger-menu.tsx
-#: src/pages/RoutineSchedule.tsx
-msgid "Every week"
-msgstr "כל שבוע"
 
 #: src/components/SharedSpaceRules.tsx
 msgid "Everyone here sees its chats, bots and memory"
@@ -3575,6 +3606,14 @@ msgstr "מעבר להודעה"
 msgid "Forgot password?"
 msgstr "שכחת סיסמה?"
 
+#: src/lib/model-connection-preflight.ts
+msgid "Found {modelCount} model."
+msgstr ""
+
+#: src/lib/model-connection-preflight.ts
+msgid "Found {modelCount} models."
+msgstr ""
+
 #: src/components/ModelCredits.tsx
 msgid "Free"
 msgstr "חינם"
@@ -3704,8 +3743,8 @@ msgid "Hang up, then enter the code on screen."
 msgstr "יש לנתק את השיחה ואז להזין את הקוד שעל המסך."
 
 #: src/pages/routine-editor/trigger-cards.tsx
-msgid "header"
-msgstr "header"
+msgid "Header"
+msgstr ""
 
 #: src/components/vault/VaultItemDetail.tsx
 msgid "Header \"{header}\""
@@ -3742,6 +3781,10 @@ msgstr "מוסתר"
 #: src/components/vault/VaultItemDetail.tsx
 msgid "Hide"
 msgstr "הסתרה"
+
+#: src/pages/routine-editor/trigger-cards.tsx
+msgid "Hide key"
+msgstr ""
 
 #: src/components/I18nBootstrap.tsx
 msgid "Hide password"
@@ -3945,8 +3988,7 @@ msgstr "דומיין האינטגרציה"
 msgid "Integrations"
 msgstr "אינטגרציות"
 
-#: src/pages/routine-editor/add-trigger-menu.tsx
-#: src/pages/RoutineSchedule.tsx
+#: src/lib/cron.ts
 msgid "Interval"
 msgstr "מרווח זמן"
 
@@ -4000,6 +4042,10 @@ msgstr "ייתכן שהוא נמחק או שהוא שייך למישהו אחר.
 msgid "Its bots and groups are kept and leave the section."
 msgstr "הבוטים והקבוצות שבו יישמרו ויוצאו מהמקטע."
 
+#: src/components/CloudComputerSettings.tsx
+msgid "Its bots go back to the default computer."
+msgstr "הבוטים שלו יחזרו למחשב ברירת המחדל."
+
 #: src/pages/shell/dialogs.tsx
 msgid "Its conversation, files, and routines will be permanently deleted. Bots it created stay in your list."
 msgstr "השיחה, הקבצים והרוטינות שלו יימחקו לצמיתות. בוטים שהוא יצר יישארו ברשימה."
@@ -4037,8 +4083,8 @@ msgid "Keep tool results whole"
 msgstr "שמירת תוצאות כלים במלואן"
 
 #: src/pages/routine-editor/trigger-cards.tsx
-msgid "key"
-msgstr "מפתח"
+msgid "Key options"
+msgstr ""
 
 #: src/pages/shell/keyboard-shortcuts-dialog.tsx
 #: src/pages/shell/use-palette-actions.ts
@@ -4507,6 +4553,11 @@ msgstr "מזהה מודל"
 msgid "Model options"
 msgstr "אפשרויות מודל"
 
+#. placeholder {0}: selected?.label ?? ""
+#: src/pages/shell/chat-model-picker.tsx
+msgid "Model: {0}"
+msgstr ""
+
 #: src/pages/ModelSettingsOverlay.tsx
 #: src/pages/settings-nav.ts
 #: src/pages/SpaceSettingOverrides.tsx
@@ -4547,6 +4598,10 @@ msgstr "קרדיטים חודשיים"
 #: src/components/ModelCredits.tsx
 msgid "Monthly credits expire at renewal. Top-ups do not expire."
 msgstr "הקרדיטים החודשיים פגים בחידוש. טעינות נוספות לא פגות."
+
+#: src/lib/cron.ts
+msgid "Monthly on the 1st"
+msgstr ""
 
 #: src/components/SpaceMembersSettings.tsx
 #: src/pages/plugins/plugin-browse.tsx
@@ -4591,10 +4646,7 @@ msgstr "השתקה"
 msgid "Muted"
 msgstr "מושתק"
 
-#: src/components/ComputerProviderSettings.tsx
-msgid "My computers"
-msgstr "המחשבים שלי"
-
+#: src/components/CloudComputerSettings.tsx
 #: src/components/CreateOrganizationDialog.tsx
 #: src/components/teach/SkillDraftCard.tsx
 #: src/components/vault/VaultItemEditor.tsx
@@ -4865,6 +4917,10 @@ msgstr "ללא איפוס"
 msgid "No results"
 msgstr "אין תוצאות"
 
+#: src/pages/RoutineList.tsx
+msgid "No routines yet"
+msgstr ""
+
 #: src/components/markdown-copy.tsx
 msgid "No rows"
 msgstr "אין שורות"
@@ -4873,7 +4929,7 @@ msgstr "אין שורות"
 msgid "No runs match these filters."
 msgstr "אין הרצות שתואמות למסננים האלה."
 
-#: src/pages/RoutineRunHistory.tsx
+#: src/pages/ActivityList.tsx
 msgid "No runs yet"
 msgstr "עדיין אין הרצות"
 
@@ -4983,6 +5039,7 @@ msgid "Offline"
 msgstr "לא מחובר"
 
 #: src/pages/routine-editor/add-trigger-menu.tsx
+#: src/pages/RoutineSchedule.tsx
 msgid "On a schedule"
 msgstr "לפי תזמון"
 
@@ -5014,6 +5071,10 @@ msgstr "יש להזין רק קוד ש-{codeHost} שלח לך."
 #: src/pages/routine-editor/trigger-cards.tsx
 msgid "Only me"
 msgstr "רק אני"
+
+#: src/pages/shell/use-routine-editor.ts
+msgid "Only the bot's creator can see its webhook key."
+msgstr ""
 
 #: src/pages/shell/use-routine-editor.ts
 msgid "Only the bot's creator can set its webhook key."
@@ -5374,9 +5435,9 @@ msgstr "תוספים"
 msgid "Post \"No changes\" in chat"
 msgstr "פרסום „אין שינויים” בצ׳אט"
 
-#: src/pages/routine-editor/trigger-cards.tsx
-msgid "POST to"
-msgstr "POST אל"
+#: src/components/ComputerMaintenanceActions.tsx
+msgid "Power off when idle"
+msgstr "כיבוי בזמן חוסר פעילות"
 
 #: src/components/bot-templates/bot-template-copy.ts
 msgid "PR reviewer"
@@ -5440,6 +5501,7 @@ msgstr "קלט מוגן"
 msgid "Protocol"
 msgstr "פרוטוקול"
 
+#: src/components/CloudComputerSettings.tsx
 #: src/pages/MemorySettingsOverlay.tsx
 #: src/pages/onboarding/model-step.tsx
 #: src/pages/VoiceSettingsOverlay.tsx
@@ -5727,7 +5789,7 @@ msgstr "הסרת header"
 msgid "Remove message trigger"
 msgstr "הסרת טריגר ההודעה"
 
-#: src/pages/RoutineEditor.tsx
+#: src/pages/RoutineSchedule.tsx
 msgid "Remove schedule"
 msgstr "הסרת התזמון"
 
@@ -5993,6 +6055,10 @@ msgstr "הרצה ב-"
 msgid "Run history"
 msgstr "היסטוריית הרצות"
 
+#: src/pages/RoutineEditor.tsx
+msgid "Run now"
+msgstr ""
+
 #: src/pages/shell/use-routine-editor.ts
 msgid "Run time must be in the future."
 msgstr "זמן ההרצה חייב להיות בעתיד."
@@ -6019,6 +6085,10 @@ msgstr "מריץ…"
 msgid "Runs"
 msgstr "הרצות"
 
+#: src/pages/shell/cloud-computer-picker.tsx
+msgid "Runs on"
+msgstr "פועל על"
+
 #: src/pages/routine-editor/trigger-cards.tsx
 msgid "Runs when this bot receives a verified message from this provider."
 msgstr "רץ כשהבוט הזה מקבל הודעה מאומתת מהספק הזה."
@@ -6039,6 +6109,7 @@ msgstr "כמו המודל הראשי"
 msgid "Saturday"
 msgstr "שבת"
 
+#: src/components/CloudComputerSettings.tsx
 #: src/components/ComputerProviderSettings.tsx
 #: src/components/PasskeySettings.tsx
 #: src/components/SecretAskCard.tsx
@@ -6068,6 +6139,7 @@ msgstr "שמירת סביבת העבודה והתקנת התוכנה העדכנ�
 msgid "Save to Vault"
 msgstr "שמירה בכספת"
 
+#: src/components/CloudComputerSettings.tsx
 #: src/components/ComputerProviderSettings.tsx
 #: src/components/SecretAskCard.tsx
 #: src/components/teach/SkillDraftCard.tsx
@@ -6082,10 +6154,6 @@ msgstr "נשמר, אבל רענון הרשימה נכשל"
 #: src/pages/model-settings/use-model-settings.ts
 msgid "Saved."
 msgstr "נשמר."
-
-#: src/pages/routine-editor/trigger-cards.tsx
-msgid "Saved. Rotate to reveal."
-msgstr "נשמר. יש להחליף את המפתח כדי להציג אותו."
 
 #: src/components/ComputerUpdateProgress.tsx
 msgid "Saving your workspace"
@@ -6211,6 +6279,10 @@ msgstr "חיפוש: {0}"
 msgid "Searching…"
 msgstr "מחפש…"
 
+#: src/pages/routine-editor/trigger-cards.tsx
+msgid "Secret"
+msgstr ""
+
 #: src/pages/AccountSettingsOverlay.tsx
 msgid "Security"
 msgstr "אבטחה"
@@ -6287,6 +6359,10 @@ msgstr "נשלח"
 msgid "Serenity endpoint is required."
 msgstr "נדרשת נקודת קצה של Serenity."
 
+#: src/lib/model-connection-preflight.ts
+msgid "Server found. Enter a model name."
+msgstr ""
+
 #: src/pages/McpServerForm.tsx
 msgid "Server name"
 msgstr "שם השרת"
@@ -6356,10 +6432,15 @@ msgstr "שיתוף"
 msgid "Share “{title}”"
 msgstr "שיתוף „{title}”"
 
+#: src/components/CloudComputerSettings.tsx
+msgid "Share with everyone"
+msgstr "שיתוף עם כולם"
+
 #: src/components/pages/SharePopover.tsx
 msgid "Share, anyone with the link can view"
 msgstr "שיתוף, כל מי שיש לו את הקישור יכול לצפות"
 
+#: src/components/CloudComputerSettings.tsx
 #: src/components/pages/PagesList.tsx
 #: src/pages/MemorySettingsOverlay.tsx
 #: src/pages/shell/bot-settings-sections.tsx
@@ -6383,6 +6464,10 @@ msgstr "הצגת הכול"
 #: src/pages/shell/sidebar-header.tsx
 msgid "Show bots"
 msgstr "הצגת בוטים"
+
+#: src/pages/routine-editor/trigger-cards.tsx
+msgid "Show key"
+msgstr ""
 
 #: src/pages/Artifacts.tsx
 msgid "Show list"
@@ -6584,6 +6669,7 @@ msgid "Space"
 msgstr "מרחב"
 
 #: src/pages/shell/bot-panel.tsx
+#: src/pages/shell/composer-model-picker.tsx
 msgid "Space default"
 msgstr "ברירת המחדל של המרחב"
 
@@ -6857,10 +6943,6 @@ msgstr "בדיקת מפתח API"
 #: src/pages/McpServersOverlay.tsx
 msgid "Test connection"
 msgstr "בדיקת חיבור"
-
-#: src/pages/RoutineEditor.tsx
-msgid "Test run"
-msgstr "הרצת בדיקה"
 
 #: src/pages/PluginSubmissionsPanel.tsx
 msgid "Testing"
@@ -7349,11 +7431,6 @@ msgstr "ביטול נודניק"
 msgid "Unsnooze {0}"
 msgstr "ביטול נודניק עבור {0}"
 
-#. placeholder {0}: pending.file.name
-#: src/pages/shell/use-composer-actions.ts
-msgid "Unsupported file type: {0}"
-msgstr "סוג קובץ לא נתמך: {0}"
-
 #: src/components/DesktopUpdates.tsx
 msgid "Up to date"
 msgstr "מעודכן"
@@ -7424,6 +7501,10 @@ msgstr "העלאה"
 #: src/lib/ticket-priority.ts
 msgid "Urgent"
 msgstr "דחוף"
+
+#: src/pages/routine-editor/trigger-cards.tsx
+msgid "URL"
+msgstr ""
 
 #: src/pages/settings-nav.ts
 msgid "Usage"
@@ -7619,8 +7700,6 @@ msgid "week"
 msgstr "שבוע"
 
 #: src/lib/cron.ts
-#: src/pages/routine-editor/add-trigger-menu.tsx
-#: src/pages/RoutineSchedule.tsx
 msgid "Weekdays"
 msgstr "שני עד שישי"
 

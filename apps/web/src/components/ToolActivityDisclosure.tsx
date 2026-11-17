@@ -9,8 +9,8 @@ import {
 } from "@rakazo/ui-web/components/ui/collapsible";
 import { ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
-import { Fragment } from "react";
-import { toolStepCount } from "../lib/tool-activity-view";
+import { Fragment, useEffect, useState } from "react";
+import { toolStepCount, toolStepFailures } from "../lib/tool-activity-view";
 
 type ToolStep = Extract<ThreadMessage["blocks"][number], { kind: "steps" }>["steps"][number];
 
@@ -27,18 +27,27 @@ export function ToolSteps({
   /** Show only the last `limit` steps, with a count of the earlier ones above them. */
   limit?: number;
 }) {
-  const hidden = limit !== undefined && steps.length > limit ? steps.length - limit : 0;
+  const [showAll, setShowAll] = useState(false);
+  const hidden = !showAll && limit !== undefined && steps.length > limit ? steps.length - limit : 0;
   const shown = hidden > 0 ? steps.slice(hidden) : steps;
   return (
     <div className="space-y-0.5" data-testid="tool-rows">
       {hidden > 0 ? (
-        <div className="text-label leading-5 text-muted-foreground" data-testid="tool-rows-hidden">
+        <button
+          type="button"
+          className="cursor-pointer text-label leading-5 text-muted-foreground hover:text-foreground/75"
+          data-testid="tool-rows-hidden"
+          onClick={() => setShowAll(true)}
+        >
           <Plural value={hidden} one="+# earlier step" other="+# earlier steps" />
-        </div>
+        </button>
       ) : null}
       {shown.map((step, offset) => {
         const index = hidden + offset;
         const isCurrent = index === currentIndex;
+        const failed = Boolean(step.error);
+        // What the step did says more than the tool's name.
+        const text = step.detail ?? step.label;
         return (
           <Fragment key={index}>
             {step.note ? (
@@ -48,21 +57,31 @@ export function ToolSteps({
             ) : null}
             <div className="flex min-w-0 items-center gap-2 leading-5">
               <span
-                className={`text-label ${isCurrent ? "text-warning" : "text-success"}`}
+                className={`text-label ${
+                  isCurrent ? "text-warning" : failed ? "text-destructive" : "text-success"
+                }`}
                 style={{ animation: isCurrent ? "rkPulse 1.2s ease-in-out infinite" : undefined }}
               >
-                {isCurrent ? "◷" : "✓"}
+                {isCurrent ? "◷" : failed ? "✕" : "✓"}
               </span>
               <span
                 className={`min-w-0 flex-1 truncate text-body-sm ${
                   isCurrent ? "text-foreground" : "text-muted-foreground"
                 }`}
-                title={step.label}
+                title={text}
               >
-                {step.label}
+                {text}
                 {step.count > 1 ? ` ×${step.count}` : ""}
               </span>
             </div>
+            {step.error ? (
+              <div
+                className="ps-5 text-label leading-5 break-words text-destructive"
+                data-testid="tool-step-error"
+              >
+                {step.error}
+              </div>
+            ) : null}
           </Fragment>
         );
       })}
@@ -70,27 +89,55 @@ export function ToolSteps({
   );
 }
 
+/** Seconds since `startedAt`, ticking while the run is live. */
+function useElapsed(startedAt: string | undefined, live: boolean): string | null {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!live || !startedAt) return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [live, startedAt]);
+  const start = startedAt ? Date.parse(startedAt) : Number.NaN;
+  const elapsed = Math.floor((now - start) / 1000) * 1000;
+  return live && elapsed >= 1000 ? formatCompactDuration(elapsed) : null;
+}
+
 /**
  * The tool-activity card. It starts open while the run is live and folds when the run
- * ends. The keyed default keeps manual toggles until the run changes phase.
+ * ends. Keying by phase keeps manual toggles until the run changes phase.
  */
-export function ToolActivityDisclosure({
-  live,
-  stepCount,
-  durationMs,
-  children,
-}: {
+export function ToolActivityDisclosure(props: {
   live: boolean;
   stepCount: number;
+  /** Steps that failed, counted in the header so a folded card still says so. */
+  failedCount?: number;
   durationMs?: number;
+  /** When the run began, for the running time shown while it works. */
+  startedAt?: string;
+  /** The step in progress, shown in the header while the card is folded. */
+  current?: string;
   children: ReactNode;
 }) {
+  return <ToolActivityCard key={props.live ? "working" : "actions"} {...props} />;
+}
+
+function ToolActivityCard({
+  live,
+  stepCount,
+  failedCount = 0,
+  durationMs,
+  startedAt,
+  current,
+  children,
+}: Parameters<typeof ToolActivityDisclosure>[0]) {
+  const [open, setOpen] = useState(live);
   const duration = formatCompactDuration(durationMs);
+  const elapsed = useElapsed(startedAt, live);
   const toolCount = stepCount;
   return (
     <Collapsible
-      key={live ? "working" : "actions"}
-      defaultOpen={live}
+      open={open}
+      onOpenChange={setOpen}
       data-testid="tool-activity"
       data-live={live || undefined}
       className="group"
@@ -106,12 +153,31 @@ export function ToolActivityDisclosure({
           strokeWidth={1.8}
           className="transition-transform duration-150 group-data-panel-open:rotate-90 motion-reduce:transition-none"
         />
-        <span className="flex items-center gap-2">
+        <span className="flex min-w-0 items-center gap-2">
           <span>{live ? <Trans>Working…</Trans> : <Trans>Done</Trans>}</span>
           <span>
             <Plural value={toolCount} one="# tool" other="# tools" />
           </span>
-          {!live && duration ? <span>{duration}</span> : null}
+          {live ? (
+            elapsed ? (
+              <span className="tabular-nums">{elapsed}</span>
+            ) : null
+          ) : duration ? (
+            <span>{duration}</span>
+          ) : null}
+          {failedCount > 0 ? (
+            <span className="text-destructive" data-testid="tool-activity-failed">
+              <Plural value={failedCount} one="# failed" other="# failed" />
+            </span>
+          ) : null}
+          {live && !open && current ? (
+            <span
+              className="max-w-64 truncate font-normal text-muted-foreground"
+              data-testid="tool-activity-current"
+            >
+              {current}
+            </span>
+          ) : null}
         </span>
       </CollapsibleTrigger>
       <CollapsibleContent hiddenUntilFound>
@@ -129,16 +195,25 @@ export function StandaloneToolActivity({
   steps,
   stepCount,
   durationMs,
+  startedAt,
 }: {
   live: boolean;
   steps: readonly ToolStep[];
   stepCount: number;
   durationMs?: number;
+  startedAt?: string;
 }) {
   return (
     <div className="flex justify-start" dir="ltr" data-testid="tool-activity-line">
       <div className="max-w-full min-w-0 ps-1">
-        <ToolActivityDisclosure live={live} stepCount={stepCount} durationMs={durationMs}>
+        <ToolActivityDisclosure
+          live={live}
+          stepCount={stepCount}
+          failedCount={toolStepFailures(steps)}
+          durationMs={durationMs}
+          startedAt={startedAt}
+          current={steps.at(-1)?.detail ?? steps.at(-1)?.label}
+        >
           <ToolSteps
             steps={steps}
             currentIndex={live ? steps.length - 1 : undefined}
@@ -154,9 +229,11 @@ export function StandaloneToolActivity({
 export function ToolOnlyNarration({
   blocks,
   live,
+  startedAt,
 }: {
   blocks: readonly ThreadMessage["blocks"][number][];
   live: boolean;
+  startedAt?: string;
 }) {
   return (
     <>
@@ -168,6 +245,7 @@ export function ToolOnlyNarration({
             steps={block.steps}
             stepCount={toolStepCount(block.steps)}
             durationMs={block.durationMs}
+            startedAt={startedAt}
           />
         ) : null,
       )}

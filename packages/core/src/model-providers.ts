@@ -4,6 +4,7 @@ import {
   DEFAULT_MODEL_MAX_TOKENS,
   normalizeOpenAiCompatibleBaseUrl,
   OPENAI_COMPATIBLE_PROVIDER_ID,
+  REASONING_MODEL_MAX_TOKENS,
   selectCompatibleModelCredential,
   withConnectionName,
 } from "@rakazo/contracts";
@@ -50,6 +51,17 @@ export function connectionMaxTokensField(providerId: string, stored: number | un
     return String(stored ?? DEFAULT_MODEL_MAX_TOKENS);
   }
   return stored !== undefined ? String(stored) : "";
+}
+
+/**
+ * The max-tokens field after the thinking switch changes. Thinking is paid from the same limit,
+ * so a field still holding one default moves to the other; a number the user typed is kept.
+ */
+export function maxTokensFieldForThinking(field: string, reasoning: boolean): string {
+  const [from, to] = reasoning
+    ? [DEFAULT_MODEL_MAX_TOKENS, REASONING_MODEL_MAX_TOKENS]
+    : [REASONING_MODEL_MAX_TOKENS, DEFAULT_MODEL_MAX_TOKENS];
+  return field.trim() === String(from) ? String(to) : field;
 }
 
 /**

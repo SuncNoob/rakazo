@@ -97,7 +97,7 @@ import { withPiThinkingActivity } from "./pi-thinking-activity.js";
 import { observedPiStream } from "./pi-usage.js";
 import type { RuntimeContextDecision } from "./runtime-context.js";
 import { createRuntimeContextPolicy } from "./runtime-context.js";
-import { deliverFinishedShells } from "./shell-command-stream.js";
+import { deliverFinishedShells, withLateShellsNote } from "./shell-command-stream.js";
 import { withoutThinkingFrom } from "./thinking-signatures.js";
 import type { ComputerModeCheckpoint } from "./turn-checkpoint.js";
 import {
@@ -628,10 +628,10 @@ export class PiAgentRuntime implements AgentRuntime {
             await deliverFinishedShells(
               // Steered, so the output reaches the next model request like a tool result. A
               // follow-up waits until the model stops and then costs one model turn each.
-              (text) => {
+              (text, afterReply) => {
                 agent.steer({
                   role: "user",
-                  content: text,
+                  content: afterReply ? withLateShellsNote(text) : text,
                   timestamp: Date.now(),
                 });
               },

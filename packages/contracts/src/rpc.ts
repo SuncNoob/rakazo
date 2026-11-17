@@ -58,6 +58,9 @@ import {
   CreateBotFromTemplateOutput,
 } from "./bot-template.js";
 import {
+  CloudComputerChoicesSchema,
+  CloudComputerListSchema,
+  CloudComputerSaveSchema,
   ComputerModeSchema,
   ComputerProviderSettingsSchema,
   ComputerProviderUpdateSchema,
@@ -474,6 +477,14 @@ export const appContract = {
       get: oc.output(ComputerProviderSettingsSchema),
       update: oc.input(ComputerProviderUpdateSchema).output(ComputerProviderSettingsSchema),
     },
+    /** The cloud computers bots can choose: the account's own and those shared by admins. */
+    cloud: {
+      list: oc.output(CloudComputerListSchema),
+      /** What a bot in the current space can run on: shared ones and the space owner's. */
+      choices: oc.output(CloudComputerChoicesSchema),
+      save: oc.input(CloudComputerSaveSchema).output(CloudComputerListSchema),
+      remove: oc.input(z.object({ id: Id })).output(CloudComputerListSchema),
+    },
   },
   /** Deployment-owner view of the append-only security event log, newest first. */
   security: {
@@ -611,7 +622,16 @@ export const appContract = {
         }),
       )
       .output(BotSchema),
-    setComputer: oc.input(z.object({ botId: Id, mode: ComputerModeSchema })).output(BotSchema),
+    setComputer: oc
+      .input(
+        z.object({
+          botId: Id,
+          mode: ComputerModeSchema,
+          /** Null for the default computers; omitted keeps the bot's choice. */
+          cloudComputerId: Id.nullable().optional(),
+        }),
+      )
+      .output(BotSchema),
     archive: oc.input(botId).output(z.object({ ok: z.literal(true) })),
     restore: oc.input(botId).output(z.object({ ok: z.literal(true) })),
     remove: oc
@@ -820,6 +840,9 @@ export const appContract = {
       .output(z.object({ ok: z.literal(true) })),
     dismissUpdate: oc.input(z.object({ id: Id })).output(z.object({ ok: z.literal(true) })),
     dismissDiskWarning: oc.input(botId).output(z.object({ ok: z.literal(true) })),
+    setIdleSleep: oc
+      .input(z.object({ botId: Id, enabled: z.boolean() }))
+      .output(z.object({ ok: z.literal(true) })),
     takeover: oc.input(botId).output(z.object({ leaseId: Id, expiresAt: z.string() })),
     release: oc
       .input(

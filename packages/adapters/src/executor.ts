@@ -19,6 +19,7 @@ import {
   promptInvokesSkill,
   redactSecrets,
   renderBotDirectory,
+  sandboxCommandTimeoutMs,
   userTurnMessageForRun,
 } from "@rakazo/core";
 import type { ThreadEvents } from "@rakazo/db";
@@ -59,7 +60,7 @@ import { agentConnectionTools, builtinAgentTools } from "./builtin-tools.js";
 import { cloudAgentsEnabled } from "./cloud-agent-factory.js";
 import { mergeConnectedPlugins, needsLivePluginSync } from "./composio-connector.js";
 import { diskNoteInstruction, recordComputerDisk } from "./computer-disk.js";
-import { scheduleComputerSleep } from "./computer-idle.js";
+import { providerKeepsHome, scheduleComputerSleep } from "./computer-idle.js";
 import type { ComputerExecutionLease } from "./computer-lifecycle.js";
 import {
   acquireComputerExecutionLease,
@@ -76,7 +77,7 @@ import {
   PINNED_COMPUTER_MODEL_LOST_RUN_ERROR,
   resolveComputerRunModel,
 } from "./computer-model-settings.js";
-import { teamWorkspaceInstruction } from "./computer-support.js";
+import { teamBotWorkspaceDirectory, teamWorkspaceInstruction } from "./computer-support.js";
 import { checkpointRunComputerWorkspace } from "./computer-workspace.js";
 import {
   connectedContext,
@@ -136,6 +137,7 @@ import {
   BOT_DIRECTORY_LIMIT,
   botEmailInstruction,
   dockerComputerToolInstruction,
+  nativeEnvironmentInstruction,
   persistentComputerInstruction,
   runIdentityInstruction,
   threadContextForRun,
@@ -162,7 +164,7 @@ import {
   runtimeFallbackModel,
 } from "./run-model.js";
 import { runModelBackups, startRunModel } from "./run-model-start.js";
-import { createReplyState } from "./run-progress.js";
+import { createReplyState, noteToolFailure } from "./run-progress.js";
 import {
   DELEGATED_EMPTY_NOTICE,
   GROUP_UNADDRESSED_REPLY_GUIDANCE,
@@ -221,7 +223,7 @@ import {
   recentThreadFilesInstruction,
 } from "./thread-artifacts.js";
 import { loadAgentTicketContext } from "./ticket-context.js";
-import { appendToolCompletionAudit } from "./tool-completion-audit.js";
+import { appendToolCompletionAudit, toolFailureLine } from "./tool-completion-audit.js";
 import { toolResultFingerprint } from "./tool-loop.js";
 import { restoreTurnCheckpoint } from "./turn-checkpoint.js";
 import { createWebProvider } from "./web-provider-factory.js";
@@ -1030,6 +1032,24 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         );
         const computerKind =
           (await deps.sandbox.provisionKind?.(storedComputer.homeKey)) ?? storedComputer.kind;
+        // Asked for now and read where the instructions are written, so looking at the computer
+        // takes no time of its own.
+        const readingHostEnvironment = usesNativeShell(computerKind)
+          ? deps.sandbox
+              .environment?.(
+                {
+                  id: storedComputer.providerRef ?? storedComputer.id,
+                  botId: storedComputer.homeKey,
+                  kind: computerKind as ComputerRef["kind"],
+                  providerRef: storedComputer.providerRef ?? "",
+                },
+                {
+                  ...context,
+                  signal: AbortSignal.any([context.signal, AbortSignal.timeout(4000)]),
+                },
+              )
+              .catch(() => undefined)
+          : undefined;
         const workspaceCheckpoint = createRunWorkspaceCheckpoint(
           async () => {
             if (!runComputer.ready) return;
@@ -1037,6 +1057,9 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           },
           { id: storedComputer.id, kind: computerKind },
           context.signal,
+          async () =>
+            runComputer.ready !== undefined &&
+            (await providerKeepsHome(deps.sandbox, runComputer.ready)),
         );
         const pendingTurnFiles: MessageBlock[][] = [turnBlocks ?? []];
         let copyingTurnFiles = Promise.resolve();
@@ -1355,30 +1378,28 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           computerKind,
           disabledBuiltinTools,
         );
-        const hostEnvironment =
-          computerKind && usesNativeShell(computerKind)
-            ? await deps.sandbox
-                .environment?.(
-                  {
-                    id: storedComputer.providerRef ?? storedComputer.id,
-                    botId: storedComputer.homeKey,
-                    kind: computerKind as ComputerRef["kind"],
-                    providerRef: storedComputer.providerRef ?? "",
-                  },
-                  {
-                    ...context,
-                    signal: AbortSignal.any([context.signal, AbortSignal.timeout(2000)]),
-                  },
-                )
-                .catch(() => undefined)
-            : undefined;
+        const hostEnvironment = await readingHostEnvironment;
+        // A cloud computer's home is its own folder, so where its commands start can be named.
         const hostShell = hostEnvironment
-          ? `Home: ${JSON.stringify(hostEnvironment.home)}. Shell: ${JSON.stringify(hostEnvironment.shell)}. The shell tool executes commands with that shell. Use its native syntax, paths and installed tools; do not assume Linux or bash.`
+          ? nativeEnvironmentInstruction(
+              hostEnvironment,
+              computerKind === "wuying"
+                ? computerMode === "team"
+                  ? [hostEnvironment.home, ...teamBotWorkspaceDirectory(bot.id).split("/")].join(
+                      hostEnvironment.platform === "win32" ? "\\" : "/",
+                    )
+                  : hostEnvironment.home
+                : undefined,
+            )
           : undefined;
         const hostInstruction = !hostEnvironment
-          ? undefined
+          ? computerKind === "wuying"
+            ? "The cloud computer did not answer as this task began, so whether it runs Windows or Linux is not known yet. Find out with one command before relying on either."
+            : undefined
           : computerKind === "wuying"
-            ? `Commands run on a Windows cloud computer. ${hostShell} Files outside the bot workspace can be accessed through commands. The screen shows the Windows desktop; use the graphical tools for apps without a command line.`
+            ? hostEnvironment.platform === "win32"
+              ? `Commands run on a Windows cloud computer. ${hostShell} Files outside the bot workspace can be accessed through commands. The screen shows the Windows desktop; use the graphical tools for apps without a command line. Programs started from the shell run out of sight and never show on the screen, so start any program whose window you need with launch_app or open_path. Whatever a command starts ends with it: Start-Process, Start-Job and background operators do not outlive the command, and fail without a message. Run long work as the command itself, which may take up to ${Math.round(sandboxCommandTimeoutMs() / 60_000)} minutes. If a WMI or CIM query hangs, read the registry or environment instead.`
+              : `Commands run on a Linux cloud computer. ${hostShell} Files outside the bot workspace can be accessed through commands. The screen shows the Linux desktop; use the graphical tools for apps without a command line. Start any program whose window you need with launch_app or open_path, not from the shell. Typing takes ASCII characters only; put any other text into a file with a command.`
             : `Commands run on the user's ${hostEnvironment.platform} computer with their account permissions. ${hostShell} Local files outside the bot workspace can be accessed through commands. App launching is available through OS commands; graphical screen control is unavailable.`;
         const computerInstruction = [
           "Use the computer only when the task needs files, commands, a browser, or an installed application. Answer directly from the conversation when sufficient; use connected tools for app data. A website with no connected app is still yours to use in the computer's browser, now and in scheduled routines, so a missing connection alone is never a reason to decline. Do not inspect the computer just to prepare for an unrelated task. If what you are about to buy, send or submit differs from what the user confirmed, such as a changed item or total, show the difference and confirm again first.",
@@ -1416,6 +1437,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           toolCallStreak: { key: undefined, count: 0 },
           overLimitActionCalls: 0,
           toolResults: new Map(),
+          toolSteps: new Map(),
+          toolFailures: new Map(),
           tainted: initiallyTainted,
           ownerSettingsRefused: false,
           // A resumed turn replaces this with the baseline its saved prompt was built from.
@@ -1942,6 +1965,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                   completion.executionId,
                   toolResultFingerprint(completion.result, completion.error),
                 );
+                const failure = toolFailureLine(completion, runSecrets);
+                if (failure) noteToolFailure(state, completion.executionId, failure);
                 return audited;
               },
               claimSteering: (seenIds) =>

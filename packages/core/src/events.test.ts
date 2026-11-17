@@ -9,6 +9,7 @@ import {
   humanizeToolName,
   isRunTerminalEvent,
   liveActivityLine,
+  markToolStepFailed,
   normalizeResponseStreamingPreference,
   noteLastToolStep,
   projectMessages,
@@ -792,6 +793,69 @@ describe("appendTextSegment", () => {
       { kind: "steps", steps: [{ label: "Shell", count: 1 }] },
       { kind: "text", text: "done" },
     ]);
+  });
+});
+
+describe("steps that say what they did", () => {
+  it("gives each different action a row and counts the same action again on one", () => {
+    let steps = appendToolStep([], "shell", { detail: "Running: uname -sr" });
+    steps = appendToolStep(steps, "shell", { detail: "Running: pwd" });
+    steps = appendToolStep(steps, "browser_act", { detail: "Using the page" });
+    steps = appendToolStep(steps, "browser_act", { detail: "Using the page" });
+    expect(steps).toEqual([
+      { label: "Shell", count: 1, detail: "Running: uname -sr" },
+      { label: "Shell", count: 1, detail: "Running: pwd" },
+      { label: "Browser act", count: 2, detail: "Using the page" },
+    ]);
+  });
+
+  it("keeps a failed call on a row of its own", () => {
+    let steps = appendToolStep([], "read_file");
+    steps = appendToolStep(steps, "read_file", { error: "not found" });
+    steps = appendToolStep(steps, "read_file");
+    expect(steps).toEqual([
+      { label: "Read file", count: 1 },
+      { label: "Read file", count: 1, error: "not found" },
+      { label: "Read file", count: 1 },
+    ]);
+  });
+
+  it("marks the newest matching step as failed, wherever it is listed", () => {
+    let segments = appendToolCallSegment([], "shell", { detail: "Running: make" });
+    segments = [...segments, { kind: "text", text: "Building." }];
+    segments = appendToolCallSegment(segments, "shell", { detail: "Running: make test" });
+    segments = markToolStepFailed(segments, "shell", "Running: make", "exit code 2: no rule");
+    expect(segments).toEqual([
+      {
+        kind: "steps",
+        steps: [
+          { label: "Shell", count: 1, detail: "Running: make", error: "exit code 2: no rule" },
+        ],
+      },
+      { kind: "text", text: "Building." },
+      { kind: "steps", steps: [{ label: "Shell", count: 1, detail: "Running: make test" }] },
+    ]);
+  });
+
+  it("splits one failed call off a row that counts several", () => {
+    let segments = appendToolCallSegment([], "browser_act", { detail: "Using the page" });
+    segments = appendToolCallSegment(segments, "browser_act", { detail: "Using the page" });
+    segments = appendToolCallSegment(segments, "browser_act", { detail: "Using the page" });
+    expect(markToolStepFailed(segments, "browser_act", "Using the page", "timed out")).toEqual([
+      {
+        kind: "steps",
+        steps: [
+          { label: "Browser act", count: 2, detail: "Using the page" },
+          { label: "Browser act", count: 1, detail: "Using the page", error: "timed out" },
+        ],
+      },
+    ]);
+  });
+
+  it("leaves the steps alone when the failed call is not among them", () => {
+    const segments = appendToolCallSegment([], "shell", { detail: "Running: ls" });
+    expect(markToolStepFailed(segments, "read_file", undefined, "not found")).toEqual(segments);
+    expect(markToolStepFailed(segments, "shell", "Running: pwd", "failed")).toEqual(segments);
   });
 });
 

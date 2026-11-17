@@ -38,9 +38,19 @@ export function createRunWorkspaceCheckpoint(
   checkpoint: () => Promise<unknown>,
   computer: { id: string; kind: string },
   signal?: AbortSignal,
+  /** Whether the computer keeps its own disk, which makes a save here only a backup. */
+  keepsDisk: () => Promise<boolean> = async () => false,
 ) {
   let dirty = false;
   return {
+    /**
+     * Whether an unsaved workspace can be saved after the run's reply rather than before it. A
+     * computer that keeps its own disk loses nothing while the save waits, and reading a remote
+     * workspace back takes as long as it is large.
+     */
+    async canFollowReply() {
+      return dirty && (await keepsDisk().catch(() => false));
+    },
     markDirty() {
       dirty = true;
     },

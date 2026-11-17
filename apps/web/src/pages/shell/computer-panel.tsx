@@ -5,7 +5,7 @@ import { BotAvatar, Button } from "@rakazo/ui-web";
 import { HardDrive, Maximize2, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { ComputersUnavailableHint } from "../../components/ComputersUnavailableHint";
-import { screenFrames, screenIframeSandbox } from "../../lib/computer-screen";
+import { previewScreenUrl, screenFrames, screenIframeSandbox } from "../../lib/computer-screen";
 import { computerLabel, computerPlaceholder, DesktopKindEmptyState } from "./computer-view";
 
 type ComputerPanelProps = {
@@ -160,7 +160,7 @@ function ComputerPreview({
               aria-hidden={frame.held || undefined}
               tabIndex={frame.held ? -1 : undefined}
               ref={frame.held ? undefined : screenFrameRef}
-              src={frame.url}
+              src={previewScreenUrl(frame.url) ?? undefined}
               sandbox={screenIframeSandbox(frame.url)}
               className={`h-full w-full border-0 bg-black${frame.held ? " absolute inset-0" : ""}`}
               allow="clipboard-read; clipboard-write"

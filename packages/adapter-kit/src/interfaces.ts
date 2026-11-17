@@ -116,7 +116,21 @@ export interface SandboxProvider {
   environment?(
     computer: ComputerRef,
     context: AdapterContext,
-  ): Promise<{ platform: string; home: string; shell: string } | undefined>;
+  ): Promise<
+    | {
+        platform: string;
+        home: string;
+        shell: string;
+        /** The operating system's own name and version, when the provider can tell. */
+        system?: string;
+        /**
+         * Programs a task commonly reaches for, as a command would find them: the version each
+         * reports ("" when it gives none), or null for one that is not on the PATH.
+         */
+        programs?: Record<string, string | null>;
+      }
+    | undefined
+  >;
   /** Optional live browser on the same leased screen as observe/act. */
   pageBrowser?(
     computer: ComputerRef,

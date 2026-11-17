@@ -210,6 +210,19 @@ function batchStepActions(tool: ConnectorTool | undefined, args: unknown): strin
   return actions.map(humanizeToolName);
 }
 
+/**
+ * What a call did, to keep with its step in the chat's history. Nothing when the line would only
+ * name the tool again, which the step's label already does.
+ */
+export function toolStepDetail(
+  toolName: string,
+  args: unknown,
+  findTool?: (name: string) => ConnectorTool | undefined,
+): string | undefined {
+  const line = describeToolActivity(toolName, args, findTool);
+  return line === `Using ${toolName}` ? undefined : line;
+}
+
 /** One human-readable line describing a tool call, shown live in the thread. */
 export function describeToolActivity(
   toolName: string,

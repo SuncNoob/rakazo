@@ -38,7 +38,7 @@ import {
   HISTORY_WINDOW_SIZE,
   shouldEnqueueCompaction,
 } from "./history-compaction.js";
-import { connectorStepNames } from "./pi-runtime-tools.js";
+import { connectorStepNames, toolStepDetail } from "./pi-runtime-tools.js";
 import {
   backOffRoutineAfterAccountError,
   clearRoutineBackoff,
@@ -62,6 +62,7 @@ import {
   flushProgress,
   mayBeSilentEnding,
   narrationBecomesMessages,
+  noteToolFailure,
   progressHeldForSilence,
   publishInterimMessage,
   publishMidTurnNarration,
@@ -81,6 +82,7 @@ import { scheduleRoutineRetry } from "./run-routines.js";
 import { applyTool } from "./run-tools.js";
 import { withRuntimeCleanup } from "./runtime-stream.js";
 import {
+  couldBecomeNoResponse,
   isNoResponseReply,
   isPlaceholderReply,
   peerReplyWithoutSentinel,
@@ -89,7 +91,11 @@ import {
 } from "./silent-reply.js";
 import { isStrategicInitiativeRun } from "./strategic-initiative.js";
 import { takeoverCheckpointOf } from "./takeover-resume.js";
-import { appendToolCompletionAudit, toolCompletionFromResult } from "./tool-completion-audit.js";
+import {
+  appendToolCompletionAudit,
+  toolCompletionFromResult,
+  toolFailureLine,
+} from "./tool-completion-audit.js";
 import {
   advanceOverLimitActionCalls,
   advanceToolCallLoopGuard,
@@ -184,9 +190,10 @@ export async function consumeRunEvents(
 
       // Check complete assistant turns so split sentinel chunks are recognized
       // without treating a partial identifier (NO_RESPONSE_POLICY) as silence.
-      if (event.type === "tool" || event.type === "takeover") {
+      if (event.type === "tool" || event.type === "takeover" || event.type === "turn") {
         recordExplicitNoResponse(reply, reply.assistantTurnText);
         reply.assistantTurnText = "";
+        reply.heldLiveText = "";
       }
       if (event.type === "text") {
         await streamText(ctx, event);
@@ -278,20 +285,25 @@ async function streamText(ctx: RunContext, event: RuntimeEvent<"text">) {
   reply.assistantTurnText += event.text;
   if (event.text) reply.narrationStatusShowing = false;
   reply.textSinceLastStep += event.text;
+  let live = event.text;
   if (reply.assistantTurnBreakPending && event.text) {
     reply.assistantTurnBreakPending = false;
     const separator = assistantTurnSeparator(reply.assembled, event.text);
     if (separator) {
       reply.assembled += separator;
       reply.currentTextSegment += separator;
-      reply.pendingProgress += reply.redactor.push(separator);
+      live = separator + live;
     }
   }
   reply.assembled += event.text;
   reply.currentTextSegment += event.text;
   ctx.state.toolCallStreak = { key: undefined, count: 0 };
   tryFlushPendingTools(reply);
-  reply.pendingProgress += reply.redactor.push(event.text);
+  // A turn that stays quiet is only the sentinel, which completion drops; never show it live.
+  reply.heldLiveText += live;
+  if (couldBecomeNoResponse(reply.assistantTurnText)) return;
+  reply.pendingProgress += reply.redactor.push(reply.heldLiveText);
+  reply.heldLiveText = "";
   const now = Date.now();
   if (!ctx.scripted && reply.pendingProgress && now - reply.lastProgressAt >= 250) {
     await flushProgress(ctx);
@@ -510,7 +522,18 @@ async function onToolCalled(ctx: RunContext, event: RuntimeEvent<"tool">): Promi
   await flushProgress(ctx);
   // Queued first so the text written before this call becomes its note.
   const stepNames = connectorStepNames(ctx.tools.connector.get(event.name), event.args);
-  reply.pendingToolNames.push(...(stepNames.length > 0 ? stepNames : [event.name]));
+  // A connector's step names already say what it did; any other call says so in one line.
+  const detail =
+    stepNames.length > 0
+      ? undefined
+      : toolStepDetail(event.name, event.args, (name) => ctx.tools.connector.get(name));
+  const names = stepNames.length > 0 ? stepNames : [event.name];
+  const error = ctx.state.toolFailures.get(event.executionId);
+  ctx.state.toolFailures.delete(event.executionId);
+  ctx.state.toolSteps.set(event.executionId, { names, detail });
+  reply.pendingTools.push(
+    ...names.map((name) => ({ name, executionId: event.executionId, detail, error })),
+  );
   // Text before ask_user stays pending: the run pauses next, and the question needs it.
   const heldNote =
     event.name === "message_user" || event.name === "ask_user"
@@ -564,32 +587,28 @@ async function onToolCalled(ctx: RunContext, event: RuntimeEvent<"tool">): Promi
   try {
     const result = await applyTool(ctx, event.name, event.args, event.executionId);
     toolResults.set(event.executionId, toolResultFingerprint(result));
-    await appendToolCompletionAudit(
-      deps,
-      audit,
-      toolCompletionFromResult(
-        {
-          name: event.name,
-          executionId: event.executionId,
-          durationMs: Date.now() - startedAt,
-        },
-        result,
-      ),
-      ctx.secrets,
-    );
-    return isToolPauseResult(result);
-  } catch (error) {
-    await appendToolCompletionAudit(
-      deps,
-      audit,
+    const completion = toolCompletionFromResult(
       {
         name: event.name,
         executionId: event.executionId,
         durationMs: Date.now() - startedAt,
-        error,
       },
-      ctx.secrets,
+      result,
     );
+    const failure = toolFailureLine(completion, ctx.secrets);
+    if (failure) noteToolFailure(ctx.state, event.executionId, failure);
+    await appendToolCompletionAudit(deps, audit, completion, ctx.secrets);
+    return isToolPauseResult(result);
+  } catch (error) {
+    const completion = {
+      name: event.name,
+      executionId: event.executionId,
+      durationMs: Date.now() - startedAt,
+      error,
+    };
+    const failure = toolFailureLine(completion, ctx.secrets);
+    if (failure) noteToolFailure(ctx.state, event.executionId, failure);
+    await appendToolCompletionAudit(deps, audit, completion, ctx.secrets);
     throw error;
   }
 }
@@ -770,8 +789,12 @@ export async function completeRun(ctx: RunContext) {
     }
   }
 
-  await ctx.computer.checkpoint.flush();
-  ctx.state.terminalCheckpointComplete = true;
+  // A computer that keeps its own disk is saved after the reply instead of holding it up.
+  const saveAfterReply = await ctx.computer.checkpoint.canFollowReply();
+  if (!saveAfterReply) {
+    await ctx.computer.checkpoint.flush();
+    ctx.state.terminalCheckpointComplete = true;
+  }
 
   // Preserve the last held-back preview as a normal final reply when the
   // model supplies none, unless it chose silence or already delivered that text.
@@ -823,9 +846,11 @@ export async function completeRun(ctx: RunContext) {
     !reply.publishedTerminalSubagent &&
     reply.messageSegments.every((block) => block.kind === "text") &&
     (await groupSilenceStillAllowed(ctx));
+  // A run that already posted a message may also end on the sentinel alone, for example
+  // when it has nothing to add about commands that finished after its last reply.
   const silentReply = groupSilentEnd
     ? { assembled: "", blocks: [] }
-    : ctx.allowSilentEmptyRun || ctx.groupReplyOptional
+    : ctx.allowSilentEmptyRun || ctx.groupReplyOptional || reply.publishedMidTurnUserMessage
       ? stripNoResponseReply(reply.assembled, reply.messageSegments)
       : (ctx.source.peerMessage?.intent === "request" ||
             ctx.source.peerMessage?.intent === "question") &&
@@ -936,6 +961,7 @@ export async function completeRun(ctx: RunContext) {
   // Last, and never fatal: the run is already finalized, so a failure here must not reach
   // the failure path, where a second finalizeRun would match no rows and silently
   // skip the completion notification.
+  if (saveAfterReply) await ctx.computer.checkpoint.flush().catch(() => undefined);
   try {
     const updatedThread = await deps.prisma.thread.findUniqueOrThrow({
       where: { id: thread.id },

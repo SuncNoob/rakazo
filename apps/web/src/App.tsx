@@ -28,7 +28,7 @@ import { markAfterPaint, markOnce } from "./lib/performance";
 import { lazyComponent } from "./lib/preload-recovery";
 import { QueryUserProvider, setQueryUser } from "./lib/query";
 import { remoteImagesPreference } from "./lib/remote-images-preference";
-import { hasSignedInBefore, rememberSignedIn } from "./lib/returning-user";
+import { rememberSignedIn } from "./lib/returning-user";
 import { rpc } from "./lib/rpc";
 import {
   holdAnonymousGate,
@@ -58,6 +58,9 @@ const PasswordResetPage = lazyComponent(() =>
 );
 const OnboardingPage = lazyComponent(() =>
   import("./pages/Onboarding").then((module) => module.OnboardingPage),
+);
+const WelcomePage = lazyComponent(() =>
+  import("./pages/Welcome").then((module) => module.WelcomePage),
 );
 const NotFoundPage = lazyComponent(() =>
   import("./pages/NotFound").then((module) => module.NotFoundPage),
@@ -179,15 +182,8 @@ function SessionApp() {
         <div className="h-full" data-rakazo-app-state="ready">
           <Suspense fallback={<PageLoading />}>
             <Routes>
-              <Route
-                path="/"
-                element={
-                  <Navigate
-                    to={user ? "/app" : hasSignedInBefore() ? "/sign-in" : "/sign-up"}
-                    replace
-                  />
-                }
-              />
+              {/* Test server only: signed-out visitors land on the Rakazo × Wuying home page. */}
+              <Route path="/" element={user ? <Navigate to="/app" replace /> : <WelcomePage />} />
               <Route
                 path="/sign-in"
                 element={

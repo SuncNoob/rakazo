@@ -308,6 +308,24 @@ describe("team computer keys", () => {
     expect(computerScopeKey({ ...baseInput })).toBe("bot:bot-4");
   });
 
+  it("gives each chosen cloud computer a Team Computer and home of its own", () => {
+    const mine = { ...team, userId: "user-1" };
+    expect(computerScopeKey({ ...mine, cloudComputerId: "cc-1" })).toBe(
+      "team:space-1:user-1:cloud:cc-1",
+    );
+    // No choice keeps the key from before bots could choose.
+    expect(computerScopeKey({ ...mine, cloudComputerId: null })).toBe("team:space-1:user-1");
+    expect(computerHomeKey({ ...mine, cloudComputerId: null })).toBe(computerHomeKey(mine));
+    const homes = [undefined, "cc-1", "cc-2"].map((cloudComputerId) =>
+      computerHomeKey({ ...mine, cloudComputerId }),
+    );
+    expect(new Set(homes).size).toBe(3);
+    expect(homes.every((home) => /^team-[0-9a-f]{32}$/.test(home))).toBe(true);
+    // A Private Computer is one bot's own machine, never on a shared cloud computer.
+    expect(computerScopeKey({ ...baseInput, cloudComputerId: "cc-1" })).toBe("bot:bot-4");
+    expect(computerHomeKey({ ...baseInput, cloudComputerId: "cc-1" })).toBe("bot-4");
+  });
+
   it("gives each user a distinct home that survives the 40-character container name", () => {
     const first = computerHomeKey({ ...team, userId: "user-1" });
     const second = computerHomeKey({ ...team, userId: "user-2" });

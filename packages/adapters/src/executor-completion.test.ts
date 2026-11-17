@@ -1,7 +1,7 @@
 import { ModelOutputError } from "@rakazo/adapter-kit";
 import { MISSING_TOOL_FINAL_RESPONSE_ERROR } from "@rakazo/core";
 import { describe, expect, it } from "vitest";
-import { runIdentityInstruction } from "./run-instructions.js";
+import { nativeEnvironmentInstruction, runIdentityInstruction } from "./run-instructions.js";
 import { mayOpenModelStream } from "./run-lifecycle.js";
 import {
   completionMarksUnread,
@@ -102,6 +102,32 @@ describe("completionMessageSegments", () => {
         completionMessageSegments(steps, { emptyResponseText: "Update from Researcher: 42" }),
       ),
     ).toBe(false);
+  });
+});
+
+describe("nativeEnvironmentInstruction", () => {
+  const environment = { home: "/home/u/rakazo/team-1", shell: "/bin/bash" };
+
+  it("says only the home and shell of a computer that reports nothing more", () => {
+    expect(nativeEnvironmentInstruction(environment)).toBe(
+      'Home: "/home/u/rakazo/team-1". Shell: "/bin/bash". The shell tool executes commands with that shell. Use its native syntax, paths and installed tools; do not assume Linux or bash.',
+    );
+  });
+
+  it("adds the system, where commands start and which programs are there", () => {
+    const said = nativeEnvironmentInstruction(
+      {
+        ...environment,
+        system: "Ubuntu 24.04.4 LTS",
+        programs: { python3: "3.12.3", git: "", uv: null, pandoc: null },
+      },
+      "/home/u/rakazo/team-1/bots/bot-1",
+    );
+    expect(said).toMatch(/^System: Ubuntu 24\.04\.4 LTS\. Home: /);
+    expect(said).toContain('Commands start in "/home/u/rakazo/team-1/bots/bot-1", the folder');
+    expect(said).toContain(
+      "On the PATH as this task began: python3 3.12.3, git. Not on the PATH: uv, pandoc. Do not spend steps checking these again.",
+    );
   });
 });
 

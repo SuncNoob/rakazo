@@ -7,6 +7,7 @@ import {
   endsSentence,
   isBackgroundRunTrigger,
   isConversationalRun,
+  markToolStepFailed,
   noteLastToolStep,
   redactSecrets,
   redactSecretsAfter,
@@ -51,6 +52,7 @@ export async function createReplyState(
     lastDiscardedMidTurnNarration: "",
     explicitNoResponse: false,
     assistantTurnText: "",
+    heldLiveText: "",
     midTurnUserTexts: [],
     midTurnProgressCount: 0,
     turnStartedAtMs: run.startedAt?.getTime() ?? Date.now(),
@@ -63,7 +65,7 @@ export async function createReplyState(
     textSinceLastStep: "",
     narrationSoFar: "",
     narrationStatusShowing: false,
-    pendingToolNames: [],
+    pendingTools: [],
     pendingProgress: "",
     lastProgressAt: 0,
     hasStreamedText: false,
@@ -172,14 +174,39 @@ export function flushPendingTools(reply: ReplyState) {
     reply.messageSegments = appendTextSegment(reply.messageSegments, reply.currentTextSegment);
     reply.currentTextSegment = "";
   }
-  for (const name of reply.pendingToolNames) {
-    reply.messageSegments = appendToolCallSegment(reply.messageSegments, name);
+  for (const tool of reply.pendingTools) {
+    reply.messageSegments = appendToolCallSegment(reply.messageSegments, tool.name, tool);
   }
-  reply.pendingToolNames = [];
+  reply.pendingTools = [];
+}
+
+/**
+ * Records why a call failed on the steps it became: the ones still waiting, the ones already
+ * listed, or, when its event has not been handled yet, for when it is.
+ */
+export function noteToolFailure(
+  state: Pick<RunContext["state"], "reply" | "toolSteps" | "toolFailures">,
+  executionId: string,
+  error: string,
+) {
+  const { reply } = state;
+  const waiting = reply.pendingTools.filter((tool) => tool.executionId === executionId);
+  if (waiting.length > 0) {
+    for (const tool of waiting) tool.error = error;
+    return;
+  }
+  const call = state.toolSteps.get(executionId);
+  if (!call) {
+    state.toolFailures.set(executionId, error);
+    return;
+  }
+  for (const name of call.names) {
+    reply.messageSegments = markToolStepFailed(reply.messageSegments, name, call.detail, error);
+  }
 }
 
 export function tryFlushPendingTools(reply: ReplyState) {
-  if (reply.pendingToolNames.length > 0 && endsSentence(reply.currentTextSegment))
+  if (reply.pendingTools.length > 0 && endsSentence(reply.currentTextSegment))
     flushPendingTools(reply);
 }
 

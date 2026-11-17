@@ -283,6 +283,7 @@ async function prepareAccount(bench: Bench, sizes: number[]): Promise<Account> {
         description: "",
         notifyOnFinish: false,
         computerMode: "team",
+        cloudComputerId: null,
       });
       threads.push(await seedThread(bench.prisma, created.id, name, size));
     }

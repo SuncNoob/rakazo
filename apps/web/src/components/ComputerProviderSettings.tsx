@@ -1,11 +1,6 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { ComputerProviderSettings as Settings } from "@rakazo/contracts";
 import { Button, Field, FieldLabel, Input, NativeSelect, NativeSelectOption } from "@rakazo/ui-web";
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@rakazo/ui-web/components/ui/collapsible";
 import { useEffect, useId, useState } from "react";
 import { rpc } from "../lib/rpc";
 import { errorText } from "../lib/user-error";
@@ -19,7 +14,7 @@ function settingsApi(scope: "deployment" | "account") {
 }
 
 // Field labels come from the server in English; translate the ones the registry uses.
-function useFieldLabel() {
+export function useFieldLabel() {
   const { t } = useLingui();
   const labels: Record<string, string> = {
     accessKeyId: t`Access key ID`,
@@ -203,22 +198,11 @@ export function ComputerProviderSettings({
           {saved ? <SuccessPop label={t`Saved`} /> : null}
         </div>
       </form>
-      {scope === "deployment" &&
-      settings.providers.some((provider) => provider.capabilities.perAccount) ? (
-        <Collapsible className="mt-4">
-          <CollapsibleTrigger className="text-body-sm text-muted-foreground">
-            <Trans>My computers</Trans>
-          </CollapsibleTrigger>
-          <CollapsibleContent>
-            <ComputerProviderSettings scope="account" />
-          </CollapsibleContent>
-        </Collapsible>
-      ) : null}
     </>
   );
 }
 
-function TextField({
+export function TextField({
   label,
   value,
   onChange,

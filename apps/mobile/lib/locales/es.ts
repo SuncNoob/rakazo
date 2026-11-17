@@ -1,4 +1,7 @@
 export const ES_MESSAGES: Record<string, string> = {
+  "Runs on": "Se ejecuta en",
+  "Cloud computer": "Ordenador en la nube",
+  "Default ({name})": "Predeterminado ({name})",
   Snooze: "Posponer",
   Snoozed: "Pospuestos",
   Unsnooze: "Dejar de posponer",

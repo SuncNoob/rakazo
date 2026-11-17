@@ -34,6 +34,7 @@ import { useId, useRef, useState } from "react";
 import { AccountAccess, LinkSsoRow } from "../components/AccountAccess";
 import { AccountDataSettings } from "../components/AccountDataSettings";
 import { SuccessPop } from "../components/ai/primitives";
+import { CloudComputerSettings } from "../components/CloudComputerSettings";
 import { ComputerDeviceSettings } from "../components/ComputerDeviceSettings";
 import { ComputerProviderSettings } from "../components/ComputerProviderSettings";
 import {
@@ -604,11 +605,11 @@ export function ComputerSettingsPanel({
         />
       ) : null}
       {/* The server decides what an account may change, including removing keys it saved. */}
+      {computerSettingsEnabled && canConfigureComputers ? (
+        <ComputerProviderSettings scope="deployment" onProviderChange={onSandboxProviderChange} />
+      ) : null}
       {computerSettingsEnabled && (canConfigureComputers || sandboxProvider) ? (
-        <ComputerProviderSettings
-          scope={canConfigureComputers ? "deployment" : "account"}
-          onProviderChange={onSandboxProviderChange}
-        />
+        <CloudComputerSettings />
       ) : null}
     </div>
   );

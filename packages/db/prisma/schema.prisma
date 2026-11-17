@@ -962,6 +962,9 @@ model Bot {
   helperThreads     Thread[]          @relation("BotHelperThreads")
   computerId        String?
   computer          Computer?         @relation(fields: [computerId], references: [id], onDelete: SetNull)
+  /// The cloud computer this bot chose in Settings: the id of the secret holding its connection.
+  /// Null runs the bot on the default computers. Not a relation: a deleted choice reads as null.
+  cloudComputerId   String?
   computerSwitching Boolean           @default(false)
   voiceId           String?
   autoSpeak         Boolean           @default(false)
@@ -1823,11 +1826,16 @@ model Computer {
   diskFreeBytes           BigInt?
   /// How full the disk was when the user hid its warning; the warning returns once it is fuller.
   diskDismissedPercent    Int?
+  /// Whether the computer powers off when idle; null follows the server's SANDBOX_IDLE_MS.
+  idleSleep               Boolean?
   createdAt               DateTime                 @default(now())
   updatedAt               DateTime                 @updatedAt
   bots                    Bot[]
   executionLeases         ComputerExecutionLease[]
   maintenanceId           String?
+  /// The cloud computer its bots chose, which this Team Computer's home lives on. Null follows
+  /// the default computers.
+  cloudComputerId         String?
   updates                 ComputerUpdate[]
   homeDeletionNotice      HomeDeletionNotice?
 

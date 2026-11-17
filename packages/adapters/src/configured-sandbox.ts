@@ -14,6 +14,7 @@ import type {
   WorkspaceDirectoryRequest,
   WorkspaceExportLimits,
 } from "@rakazo/adapter-kit";
+import { DEPLOYMENT_CLOUD_COMPUTER_ID } from "@rakazo/contracts";
 import type { PrismaClient } from "@rakazo/db";
 import { runAsSystem } from "@rakazo/db";
 import { cancelComputerRunWork, probeBackgroundWork, providerKeepsHome } from "./computer-idle.js";
@@ -139,10 +140,11 @@ export async function loadAccountComputerSettings(
   userId: string,
   strict = false,
 ) {
+  // An account can save several; bots that chose none run on the first one it saved.
   const secret = await runAsSystem("read account computer settings", () =>
     prisma.secret.findFirst({
       where: { userId, spaceId: null, kind: COMPUTER_PROVIDER_SECRET_KIND },
-      orderBy: { createdAt: "desc" },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
       select: { id: true, ciphertext: true },
     }),
   );
@@ -151,6 +153,108 @@ export async function loadAccountComputerSettings(
     ? settings
     : null;
 }
+/** Secret kind holding a cloud computer an admin saved for every account. */
+export const SHARED_COMPUTER_PROVIDER_SECRET_KIND = "shared-computer-provider";
+
+/** A cloud computer saved in Settings: one secret row, whose id bots and computers point at. */
+export interface StoredCloudComputer {
+  id: string;
+  /** Saved by an admin for every account; otherwise `userId` owns it. */
+  shared: boolean;
+  userId: string;
+  createdAt: Date;
+  /** Named after its provider when it was saved before computers had names. */
+  name: string;
+  /** Null when the connection no longer decrypts, as after a key change. */
+  settings: StoredComputerSettings | null;
+}
+
+/** The secret payload of a cloud computer: its connection and the name shown for it. */
+export function serializeCloudComputer(name: string, settings: StoredComputerSettings) {
+  return JSON.stringify({ provider: settings.provider, values: settings.values, name });
+}
+
+const CLOUD_COMPUTER_ROW = {
+  id: true,
+  kind: true,
+  userId: true,
+  createdAt: true,
+  ciphertext: true,
+} as const;
+
+async function readCloudComputer(
+  secrets: Pick<SecretStore, "load">,
+  row: { id: string; kind: string; userId: string; createdAt: Date; ciphertext: string },
+): Promise<StoredCloudComputer> {
+  const shared = row.kind === SHARED_COMPUTER_PROVIDER_SECRET_KIND;
+  const base = { id: row.id, userId: row.userId, createdAt: row.createdAt, shared };
+  let plaintext: string;
+  try {
+    plaintext = await secrets.load(row.ciphertext, row.id);
+  } catch {
+    return { ...base, name: "", settings: null };
+  }
+  const settings = parseStoredComputerSettings(plaintext);
+  let name = "";
+  try {
+    const value = (JSON.parse(plaintext) as { name?: unknown }).name;
+    if (typeof value === "string") name = value.trim();
+  } catch {
+    // Named after its provider below.
+  }
+  return {
+    ...base,
+    name: name || (settings ? computerProviderDescriptor(settings.provider).displayName : ""),
+    settings: settings ? { ...settings, ciphertext: row.ciphertext } : null,
+  };
+}
+
+/** The rows an account's bots may choose: every shared cloud computer and the account's own. */
+function visibleCloudComputers(userId: string) {
+  return {
+    OR: [
+      { kind: SHARED_COMPUTER_PROVIDER_SECRET_KIND },
+      { kind: COMPUTER_PROVIDER_SECRET_KIND, userId, spaceId: null },
+    ],
+  };
+}
+
+/** Every cloud computer an account's bots may choose, oldest first. */
+export async function listCloudComputers(
+  prisma: PrismaClient,
+  secrets: Pick<SecretStore, "load">,
+  userId: string,
+): Promise<StoredCloudComputer[]> {
+  const rows = await runAsSystem("list the cloud computers an account can choose", () =>
+    prisma.secret.findMany({
+      where: visibleCloudComputers(userId),
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      select: CLOUD_COMPUTER_ROW,
+    }),
+  );
+  return Promise.all(rows.map((row) => readCloudComputer(secrets, row)));
+}
+
+/** One cloud computer, when the account's bots may choose it. */
+export async function loadCloudComputer(
+  prisma: PrismaClient,
+  secrets: Pick<SecretStore, "load">,
+  id: string,
+  userId: string,
+): Promise<StoredCloudComputer | null> {
+  const row = await runAsSystem("read a cloud computer an account can choose", () =>
+    prisma.secret.findFirst({
+      where: { id, ...visibleCloudComputers(userId) },
+      select: CLOUD_COMPUTER_ROW,
+    }),
+  );
+  return row ? readCloudComputer(secrets, row) : null;
+}
+
+/**
+ * The settings a Team Computer runs on, by its home key: the cloud computer its bots chose, else
+ * the one its owner saved.
+ */
 export async function loadComputerOwnerSettings(
   prisma: PrismaClient,
   secrets: Pick<SecretStore, "load">,
@@ -158,11 +262,25 @@ export async function loadComputerOwnerSettings(
   strict = false,
 ) {
   const computer = await runAsSystem("read computer owner", () =>
-    prisma.computer.findUnique({ where: { homeKey }, select: { userId: true, scope: true } }),
+    prisma.computer.findUnique({
+      where: { homeKey },
+      select: { userId: true, scope: true, cloudComputerId: true },
+    }),
   );
-  return computer?.scope === "team"
-    ? loadAccountComputerSettings(prisma, secrets, computer.userId, strict)
-    : null;
+  if (computer?.scope !== "team") return null;
+  // Chosen over the one its owner saved, so it runs where every account without one does.
+  if (computer.cloudComputerId === DEPLOYMENT_CLOUD_COMPUTER_ID) return null;
+  if (computer.cloudComputerId) {
+    const chosen = await loadCloudComputer(
+      prisma,
+      secrets,
+      computer.cloudComputerId,
+      computer.userId,
+    );
+    // A choice that was removed, or no longer decrypts, reads as no choice.
+    if (chosen?.settings) return chosen.settings;
+  }
+  return loadAccountComputerSettings(prisma, secrets, computer.userId, strict);
 }
 export async function refreshComputerProvider(sandbox: SandboxProvider) {
   if (sandbox instanceof ConfiguredSandbox) await sandbox.refresh();

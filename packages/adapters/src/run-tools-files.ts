@@ -52,6 +52,7 @@ export async function callMediaTool(ctx: RunContext, call: ToolCall, recoverOnly
     executionId: applied?.effect.id ?? executionId,
     recoverOnly,
     provider: mediaGeneration,
+    maxBytes: deps.maxUploadSizeBytes,
     prisma: deps.prisma,
     context,
     run,

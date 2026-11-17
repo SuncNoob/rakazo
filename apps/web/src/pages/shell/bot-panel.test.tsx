@@ -25,6 +25,14 @@ vi.mock("../../lib/rpc", () => {
       list: vi.fn().mockResolvedValue([]),
     },
     me: vi.fn().mockResolvedValue(null),
+    computerProvider: {
+      cloud: {
+        choices: vi.fn().mockResolvedValue({
+          defaultName: "Windows",
+          computers: [{ id: "ubuntu", name: "Ubuntu" }],
+        }),
+      },
+    },
   };
   return {
     rpc,
@@ -162,6 +170,7 @@ function bot(description = "Billing", overrides: Partial<Bot> = {}): Bot {
     status: "idle",
     runErrorId: null,
     computerMode: "team",
+    cloudComputerId: null,
     updatedAt: "2026-09-01T00:00:00.000Z",
     createdAt: "2026-09-01T00:00:00.000Z",
     voiceId: null,
@@ -666,6 +675,38 @@ describe("instruction settings refresh", () => {
     });
     expect(descriptionField().value).toBe("Approved replacement");
   });
+});
+
+it("offers the cloud computer under the screen, not among the Advanced settings", async () => {
+  const onChoose = vi.fn(async () => undefined);
+  await act(async () => {
+    root.render(
+      <QueryClientProvider client={queryClient}>
+        <BotSettings
+          onOpenConnections={() => undefined}
+          focusModel={0}
+          bot={bot("Billing")}
+          memoryProviderConfigured={false}
+          computer={<div data-testid="screen" />}
+          onChooseCloudComputer={onChoose}
+          onSave={onSave}
+          onExport={onExport}
+          onClear={() => undefined}
+        />
+      </QueryClientProvider>,
+    );
+  });
+  await vi.waitFor(() =>
+    expect(container.querySelector('[data-testid="bot-cloud-computer"]')).not.toBeNull(),
+  );
+  const picker = container.querySelector('[data-testid="bot-cloud-computer"]') as HTMLElement;
+  const screen = container.querySelector('[data-testid="screen"]') as HTMLElement;
+  // Right after the screen, in the same tab.
+  expect(screen.parentElement?.contains(picker)).toBe(true);
+  expect(screen.compareDocumentPosition(picker) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(container.querySelector('[data-testid="bot-settings-advanced"]')?.contains(picker)).toBe(
+    false,
+  );
 });
 
 it("cancels an inline name edit", async () => {

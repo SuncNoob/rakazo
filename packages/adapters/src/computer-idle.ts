@@ -352,13 +352,19 @@ export function computerIdleSleepEnabled(): boolean {
   return process.env.SANDBOX_IDLE_MS?.trim() !== "0";
 }
 
+/** A computer's own idle setting wins; without one it follows the server's. */
+export function computerSleepsWhenIdle(computer: { idleSleep?: boolean | null }): boolean {
+  return computer.idleSleep ?? computerIdleSleepEnabled();
+}
+
 export function scheduleComputerSleep(
   jobs: JobPublisher,
   computerId: string,
   notAfter?: Date,
   notBefore?: Date,
 ): void {
-  if (!computerId || !computerIdleSleepEnabled()) return;
+  // The job itself checks the computer's own setting, which may differ from the server's.
+  if (!computerId) return;
   const idleAt = Date.now() + sandboxIdleMs();
   const at = Math.max(
     notAfter ? Math.min(idleAt, notAfter.getTime()) : idleAt,
@@ -430,9 +436,10 @@ export async function sleepComputerIfIdle(
   },
   computerId: string,
 ): Promise<void> {
-  if (!computerIdleSleepEnabled()) return;
   let computer = await loadComputer(deps.prisma, computerId);
-  if (!computer?.providerRef || !mayNeedSleep(computer)) return;
+  if (!computer?.providerRef || !mayNeedSleep(computer) || !computerSleepsWhenIdle(computer)) {
+    return;
+  }
   // Native computers have no provisioned runtime to suspend; Electron owns their lifetime.
   if (computer.kind === "desktop") return;
 
@@ -963,7 +970,6 @@ export function createIdleComputerSweeper(
   let lastRun: number | undefined;
   return async () => {
     const now = Date.now();
-    if (!computerIdleSleepEnabled()) return;
     if (lastRun !== undefined && now - lastRun < intervalMs) return;
     lastRun = now;
     const abandonedBefore = new Date(now - ABANDONED_SUSPEND_CLAIM_MS);
@@ -971,7 +977,18 @@ export function createIdleComputerSweeper(
       where: {
         providerRef: { not: null },
         kind: { not: "desktop" },
-        OR: [{ state: "running" }, { state: "suspending", updatedAt: { lte: abandonedBefore } }],
+        AND: [
+          {
+            OR: [
+              { state: "running" },
+              { state: "suspending", updatedAt: { lte: abandonedBefore } },
+            ],
+          },
+          // Computers that stay on, by their own setting or the server's, are not checked.
+          computerIdleSleepEnabled()
+            ? { OR: [{ idleSleep: null }, { idleSleep: true }] }
+            : { idleSleep: true },
+        ],
       },
       select: { id: true },
     });
@@ -1008,6 +1025,7 @@ function loadComputer(prisma: PrismaClient, computerId: string) {
       runningSince: true,
       homeRevisionAt: true,
       updatedAt: true,
+      idleSleep: true,
     },
   });
 }

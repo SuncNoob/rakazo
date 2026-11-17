@@ -1,4 +1,7 @@
 export const RU_MESSAGES: Record<string, string> = {
+  "Runs on": "Работает на",
+  "Cloud computer": "Облачный компьютер",
+  "Default ({name})": "По умолчанию ({name})",
   Snooze: "Отложить",
   Snoozed: "Отложенные",
   Unsnooze: "Вернуть",

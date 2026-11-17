@@ -41,6 +41,10 @@ async function runRoutine(
     parallel?: boolean;
     priorSetupFailures?: number;
     exportError?: Error;
+    /** The provider keeps the computer's disk when it stops. */
+    keepsDisk?: boolean;
+    /** A cloud desktop, and whether it answers when the task begins. */
+    cloudDesktop?: "answers" | "silent";
     setupError?: Error;
     shutdownSignal?: AbortSignal;
     /** User stop already flipped the run to cancelled before the turn ends. */
@@ -158,7 +162,7 @@ async function runRoutine(
         computer: {
           id: "computer-1",
           scope: "dedicated",
-          kind: options.native ? "desktop" : "e2b",
+          kind: options.native ? "desktop" : options.cloudDesktop ? "wuying" : "e2b",
           homeKey: "home-1",
         },
       })),
@@ -245,13 +249,27 @@ async function runRoutine(
     },
   };
   const sandbox = {
-    describe: () => ({ id: "e2b", capabilities: { graphical: false } }),
+    describe: () => ({
+      id: "e2b",
+      capabilities: { graphical: false, persistentHome: options.keepsDisk === true },
+    }),
     environment: options.native
       ? vi.fn(async () => {
           if (options.nativeUnavailable) throw new Error("native app is closed");
           return { platform: "win32", home: "C:\\Users\\example", shell: "powershell.exe" };
         })
-      : undefined,
+      : options.cloudDesktop
+        ? vi.fn(async () => {
+            if (options.cloudDesktop === "silent") throw new Error("gateway did not answer");
+            return {
+              platform: "linux",
+              home: "/home/u/rakazo/home-1",
+              shell: "/bin/bash",
+              system: "Ubuntu 24.04.4 LTS",
+              programs: { python3: "3.12.3", uv: null },
+            };
+          })
+        : undefined,
     listFiles: vi.fn(async () => [{ path: "notes.txt", kind: "file", size: 4 }]),
     writeFile: vi.fn(async () => undefined),
     releaseScreen: vi.fn(async () => undefined),
@@ -545,6 +563,30 @@ describe("run computer provisioning", () => {
     },
   );
 
+  it("tells the bot what its cloud computer runs before the task begins", async () => {
+    const { runtimeRun } = await runRoutine([], { cloudDesktop: "answers" });
+    const { instructions } = runtimeRun.mock.calls[0]?.[0] ?? {};
+
+    expect(instructions).toContain(
+      "Commands run on a Linux cloud computer. System: Ubuntu 24.04.4 LTS.",
+    );
+    expect(instructions).toContain('Commands start in "/home/u/rakazo/home-1", the folder');
+    expect(instructions).toContain(
+      "On the PATH as this task began: python3 3.12.3. Not on the PATH: uv.",
+    );
+    // Looking is not using: the computer starts only when a tool needs it.
+    expect(provisionComputer).not.toHaveBeenCalled();
+  });
+
+  it("says so when the cloud computer does not answer as the task begins", async () => {
+    const { runtimeRun, finalizeRun } = await runRoutine([], { cloudDesktop: "silent" });
+
+    expect(runtimeRun.mock.calls[0]?.[0].instructions).toContain(
+      "whether it runs Windows or Linux is not known yet",
+    );
+    expect(finalizeRun).toHaveBeenCalledWith(expect.objectContaining({ outcome: "completed" }));
+  });
+
   it("starts the computer the first time a tool needs it and reuses it", async () => {
     const { finalizeRun, sandbox, sleepJobs, toolResults } = await runRoutine([
       { name: "list_files", args: { path: "" } },
@@ -581,6 +623,22 @@ describe("run computer provisioning", () => {
       expect.objectContaining({ level: "warn", message: "computer.checkpoint_deferred" }),
     );
   });
+
+  it.each([false, true])(
+    "saves the workspace before the reply, or after it when the computer keeps its disk (%s)",
+    async (keepsDisk) => {
+      const { finalizeRun, sandbox } = await runRoutine(
+        [{ name: "list_files", args: { path: "" } }],
+        { attachments: "file", keepsDisk },
+      );
+
+      const [saved] = sandbox.exportWorkspace.mock.invocationCallOrder;
+      const [replied] = finalizeRun.mock.invocationCallOrder;
+      expect(sandbox.exportWorkspace).toHaveBeenCalledOnce();
+      expect(finalizeRun).toHaveBeenCalledWith(expect.objectContaining({ outcome: "completed" }));
+      expect(Number(saved) > Number(replied)).toBe(keepsDisk);
+    },
+  );
 
   it("starts the computer before handing its screen to the user", async () => {
     await runRoutine([], { takeover: true });

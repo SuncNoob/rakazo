@@ -96,6 +96,7 @@ function mapBot(
     updatedAt: Date;
     thread: { id: string; reads: Array<{ unread: boolean; snoozedUntil: Date | null }> } | null;
     computer: { scope: string } | null;
+    cloudComputerId?: string | null;
     voiceId?: string | null;
     autoSpeak?: boolean;
     modelProvider?: string | null;
@@ -143,6 +144,7 @@ function mapBot(
     status,
     runErrorId,
     computerMode: bot.computer ? parseComputerMode(bot.computer.scope) : "team",
+    cloudComputerId: bot.cloudComputerId ?? null,
     createdAt: bot.createdAt.toISOString(),
     updatedAt: updatedAt.toISOString(),
     voiceId: bot.voiceId ?? null,
@@ -739,13 +741,29 @@ export function createRepos(
       });
     },
 
-    async setBotComputer(actor: Actor, botId: string, mode: ComputerMode): Promise<Bot> {
+    /**
+     * Moves a bot to its Team or Private Computer. `cloudComputerId` picks the cloud computer a
+     * Team Computer lives on: null for the default computers, undefined to keep the bot's choice.
+     */
+    async setBotComputer(
+      actor: Actor,
+      botId: string,
+      mode: ComputerMode,
+      cloudComputerId?: string | null,
+    ): Promise<Bot> {
       const bot = await prisma.bot.findFirst({
         where: { id: botId, spaceId: actor.spaceId },
         include: { computer: true },
       });
       if (!bot?.computer) throw new IsolationError();
       const kind = bot.computer.kind;
+      // A Private Computer is one bot's own machine, never a shared cloud computer.
+      const cloud =
+        mode === "team"
+          ? cloudComputerId === undefined
+            ? bot.cloudComputerId
+            : cloudComputerId
+          : null;
       // Keep ensure + bot link in one transaction so a capped quota lock covers
       // both steps (a computer row alone does not count until a live bot refs it).
       // A private computer stays with the bot's creator, whoever in the space changes the mode;
@@ -761,10 +779,11 @@ export function createRepos(
                 : bot.userId,
             botId,
             kind,
+            cloudComputerId: cloud,
           });
           return tx.bot.update({
             where: { id: botId },
-            data: { computerId: computer.id },
+            data: { computerId: computer.id, cloudComputerId: cloud },
             include: { thread: { include: { reads: readStateFor(actor.userId) } }, computer: true },
           });
         }),

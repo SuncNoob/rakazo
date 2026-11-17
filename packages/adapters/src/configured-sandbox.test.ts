@@ -4,9 +4,11 @@ import { describe, expect, it, vi } from "vitest";
 import type { ComputerProviderSelection, StoredComputerSettings } from "./configured-sandbox.js";
 import {
   ConfiguredSandbox,
+  listCloudComputers,
   loadComputerOwnerSettings,
   loadComputerProviderSelection,
   parseStoredComputerSettings,
+  serializeCloudComputer,
 } from "./configured-sandbox.js";
 import { FakeSandboxProvider } from "./fake-sandbox.js";
 
@@ -172,6 +174,100 @@ describe("ConfiguredSandbox", () => {
     expect((await sandbox.provision({ botId: "mine", homePath: "/h" }, ctx)).kind).toBe("desktop");
   });
 
+  it("runs a Team Computer on the cloud computer its bots chose", async () => {
+    const chosen = { ...settings, values: { ...values, desktopId: "ecd-chosen" } };
+    const rows: Record<string, { id: string; kind: string; userId: string }> = {
+      shared: { id: "shared", kind: "shared-computer-provider", userId: "admin" },
+      mine: { id: "mine", kind: "computer-provider", userId: "u1" },
+    };
+    const findFirst = vi.fn(async (args: { where: { id?: string } }) => {
+      const row = args.where.id ? rows[args.where.id] : rows.mine;
+      return row ? { ...row, createdAt: new Date(0), ciphertext: row.id } : null;
+    });
+    const prisma = (cloudComputerId: string | null) =>
+      ({
+        computer: { findUnique: async () => ({ userId: "u1", scope: "team", cloudComputerId }) },
+        secret: { findFirst },
+      }) as unknown as PrismaClient;
+    const secrets = {
+      load: async (ciphertext: string) =>
+        ciphertext === "shared"
+          ? serializeCloudComputer("Windows", chosen)
+          : JSON.stringify(settings),
+    };
+    expect(await loadComputerOwnerSettings(prisma("shared"), secrets, "team-k")).toEqual({
+      ...chosen,
+      ciphertext: "shared",
+    });
+    // Only a shared cloud computer, or one the computer's owner saved, may be chosen.
+    expect(findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          id: "shared",
+          OR: [
+            { kind: "shared-computer-provider" },
+            { kind: "computer-provider", userId: "u1", spaceId: null },
+          ],
+        },
+      }),
+    );
+    // A choice that was removed reads as no choice: the owner's first computer.
+    expect(await loadComputerOwnerSettings(prisma("gone"), secrets, "team-k")).toMatchObject(
+      settings,
+    );
+    // The deployment's own computers are a choice too, even for an owner who saved one.
+    findFirst.mockClear();
+    expect(await loadComputerOwnerSettings(prisma("deployment"), secrets, "team-k")).toBeNull();
+    expect(findFirst).not.toHaveBeenCalled();
+  });
+
+  it("lists the cloud computers an account can choose, oldest first, named", async () => {
+    const findMany = vi.fn(async () => [
+      {
+        id: "s1",
+        kind: "shared-computer-provider",
+        userId: "admin",
+        createdAt: new Date(1),
+        ciphertext: "a",
+      },
+      {
+        id: "s2",
+        kind: "computer-provider",
+        userId: "u1",
+        createdAt: new Date(2),
+        ciphertext: "b",
+      },
+      {
+        id: "s3",
+        kind: "computer-provider",
+        userId: "u1",
+        createdAt: new Date(3),
+        ciphertext: "c",
+      },
+    ]);
+    const prisma = { secret: { findMany } } as unknown as PrismaClient;
+    const secrets = {
+      load: async (ciphertext: string) => {
+        if (ciphertext === "c") throw new Error("unable to decrypt");
+        return ciphertext === "a"
+          ? serializeCloudComputer(" Windows ", settings)
+          : JSON.stringify(settings);
+      },
+    };
+    const listed = await listCloudComputers(prisma, secrets, "u1");
+    expect(listed.map((c) => [c.id, c.shared, c.name !== "", c.settings !== null])).toEqual([
+      ["s1", true, true, true],
+      // Saved before computers had names: named after its provider.
+      ["s2", false, true, true],
+      ["s3", false, false, false],
+    ]);
+    expect(listed[0]?.name).toBe("Windows");
+    // The name is not part of the connection, so renaming never reconnects a computer.
+    expect(parseStoredComputerSettings(serializeCloudComputer("Windows", settings))).toEqual(
+      settings,
+    );
+  });
+
   it("reads an owner's desktop only for Team Computers", async () => {
     const secretRow = { id: "s1", ciphertext: "c1" };
     const findFirst = vi.fn(async () => secretRow);
@@ -188,6 +284,8 @@ describe("ConfiguredSandbox", () => {
     expect(findFirst).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { userId: "u1", spaceId: null, kind: "computer-provider" },
+        // Bots that chose none run on the first computer the account saved.
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
       }),
     );
     findFirst.mockClear();

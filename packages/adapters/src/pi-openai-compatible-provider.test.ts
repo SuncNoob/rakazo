@@ -810,6 +810,22 @@ describe("openai-compatible provider", () => {
     ).rejects.toThrow(/returned 404.*You can still Connect with an explicit model id/s);
   });
 
+  it("names the reason a server's JSON error gives, without the key it was sent", async () => {
+    const fetchImpl = async () =>
+      Response.json(
+        { error: { code: "region_id_required", message: "regionId required for fake-key" } },
+        { status: 400 },
+      );
+    await expect(
+      probeOpenAiCompatibleModels(
+        { baseUrl: "http://127.0.0.1:8000/v1", apiKey: "fake-key" },
+        fetchImpl,
+        undefined,
+        OWNER,
+      ),
+    ).rejects.toThrow("Model server returned 400 (regionId required for [redacted]).");
+  });
+
   it("clarifies missing models list with hand-fill hint", async () => {
     const fetchImpl = async () => new Response(JSON.stringify({ object: "list" }), { status: 200 });
     await expect(

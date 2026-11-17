@@ -5,6 +5,7 @@ import { redactShellStreams } from "./agent-environment.js";
 import { automated } from "./automated-messages.js";
 import { shortenPlainText } from "./context-selection.js";
 import { TOOL_RESULT_TEXT_LIMIT } from "./pi-runtime-limits.js";
+import { NO_RESPONSE } from "./silent-reply.js";
 
 /**
  * Device-code logins print a code and then wait. Once that output goes quiet,
@@ -42,7 +43,7 @@ function showsSignInPrompt(snapshot: ShellCommandSnapshot): boolean {
 }
 
 export const SHELL_STILL_RUNNING_NOTICE =
-  "Still running. Tell the user any one-time code or sign-in URL in the output.";
+  "Still running. Tell the user any one-time code or sign-in URL in the output. Its final output reaches you when it exits; do not run it again or poll it.";
 
 export interface ShellCommandSnapshot {
   stdout: string;
@@ -94,9 +95,10 @@ function keepHeadAndTail(text: string): string {
  * working, and waiting here would also hold back the person's messages until the sandbox
  * command timeout. A turn that would otherwise end the run waits for the rest. A turn that
  * ended in a model error or an abort makes no further request, so nothing waits on it.
+ * `afterReply` is true for that last batch, which arrives once the bot has already answered.
  */
 export async function deliverFinishedShells(
-  deliver: (text: string) => void,
+  deliver: (text: string, afterReply: boolean) => void,
   pending: Array<Promise<FinishedShellCommand>>,
   turn: {
     message?: { stopReason?: string };
@@ -106,12 +108,22 @@ export async function deliverFinishedShells(
 ): Promise<void> {
   if (pending.length === 0 || turnReturnedRunningShell(turn)) return;
   if (turn.message?.stopReason === "error" || turn.message?.stopReason === "aborted") return;
-  const batch =
-    turn.toolResults.length > 0 ? await takeExited(pending) : pending.splice(0, pending.length);
+  const afterReply = turn.toolResults.length === 0;
+  const batch = afterReply ? pending.splice(0, pending.length) : await takeExited(pending);
   const results = await Promise.all(batch.map((completion) => finishOrAbort(completion, signal)));
   const texts = results.filter((result): result is FinishedShellCommand => result !== undefined);
   if (texts.length === 0) return;
-  deliver(texts.map((result) => formatFinishedShellCommand(result)).join("\n\n"));
+  deliver(texts.map((result) => formatFinishedShellCommand(result)).join("\n\n"), afterReply);
+}
+
+/**
+ * Output that arrives after the bot answered would otherwise draw a second message that only
+ * repeats the first, once for every command it left running.
+ */
+export function withLateShellsNote(text: string): string {
+  return `${automated(
+    `Commands you started earlier have finished since your last reply. If this changes or adds to what you told the user, or you said you would continue once it finished, carry on. Otherwise reply with exactly ${NO_RESPONSE}.`,
+  )}\n\n${text}`;
 }
 
 /** Remove and return the commands that already exited, leaving the rest pending. */

@@ -1,6 +1,7 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { StreamableHTTPError } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { ErrorCode, McpError } from "@modelcontextprotocol/sdk/types.js";
 import type {
   AdapterContext,
@@ -25,18 +26,32 @@ import {
   SandboxUnresponsiveError,
   WorkspaceTooLargeError,
 } from "@rakazo/adapter-kit";
-import { abortableDelay, boundedSandboxCommandTimeoutMs, isRetryableError } from "@rakazo/core";
+import {
+  abortableDelay,
+  attachmentScreenUploadName,
+  boundedSandboxCommandTimeoutMs,
+  isRetryableError,
+} from "@rakazo/core";
 import { boundedComputerActions, computerObservation } from "./computer-support.js";
 import { normalizeDesktopWorkspacePath } from "./desktop-sandbox-paths.js";
 import { McpSession } from "./mcp-transport.js";
 import { sandboxNotFoundError } from "./sandbox-errors.js";
+import { withAbort } from "./web-ssrf.js";
 import { shouldSkipPortableWorkspaceFile } from "./workspace-save-policy.js";
 import type { WuyingControlPlane } from "./wuying-openapi.js";
 import { WuyingOpenApi } from "./wuying-openapi.js";
+import type { WuyingLaunch, WuyingPlatform } from "./wuying-platform.js";
+import { linuxDesktop, WUYING_SURVEYED_PROGRAMS, windowsDesktop } from "./wuying-platform.js";
 
 /** The tool namespace the desktop's MCP gateway serves its native system tools under. */
 const SYSTEM_TOOLS = "wuying-system-tool__";
 const GATEWAY_RECONNECT_MS = 500;
+/** How long a refused connection is retried. Nothing reached the desktop, so retrying is safe. */
+const GATEWAY_CONNECT_WAIT_MS = 10_000;
+// Wuying reports a desktop Running while it is still starting the gateway inside it.
+const GATEWAY_START_WAIT_MS = 180_000;
+const GATEWAY_WAIT_MS = 30_000;
+const GATEWAY_POLL_MS = 3_000;
 // Only reads can be replayed after a lost response; commands and input may have already run.
 const RECONNECTABLE_TOOLS = new Set([
   "env_get",
@@ -64,18 +79,53 @@ const POLL_MS = 3_000;
 // commands of at most one minute per call. A foreground command stops short of that minute, so
 // the gateway's own timeout answers before the MCP client's 60-second one closes the connection.
 const READ_CHUNK_BYTES = 32 * 1024;
+/** Reads in flight at once: one piece a call makes a file a round trip per 32 KiB otherwise. */
+const READ_PARALLEL = 8;
+/** Files a save reads ahead of its caller, and the most bytes it holds for them. */
+const READ_AHEAD_FILES = 8;
+const READ_AHEAD_BYTES = 32 * 1024 * 1024;
 const MAX_FILE_BYTES = 16 * 1024 * 1024;
 const LIST_LIMIT = 1_000;
-// Windows command lines stop at 32,767 characters, including the program and other arguments.
-const MAX_ENCODED_COMMAND_CHARS = 30_000;
 const OUTPUT_LIMIT = 16 * 1024;
+/**
+ * Bytes per gateway write. The gateway refuses arguments much past 250 KiB ("request complexity/size
+ * budget"), so a larger file goes in pieces of this size.
+ */
+const WRITE_CHUNK_BYTES = 192 * 1024;
+/** Pieces sent at once. Each is its own file, so they need no order. */
+const WRITE_PARALLEL = 4;
+/** Written in pieces, a file can be larger than one read allows; above any attachment limit. */
+const MAX_WRITE_BYTES = 128 * 1024 * 1024;
 const MAX_COMMAND_MS = 50_000;
+/** How long one look at the desktop's system and programs serves the tasks starting after it. */
+const SURVEY_KEEP_MS = 30_000;
+const SURVEY_TIMEOUT_MS = 20_000;
 const RUN_POLL_MS = 1_000;
 /** Output a background command may stream per stream before the rest is dropped. */
 const MAX_STREAM_BYTES = 8 * 1024 * 1024;
 const HOME_KEY = /^[A-Za-z0-9_-]+$/;
-/** Windows has no executable bit, so each home records which of its files carry one. */
+/**
+ * The gateway reports no executable bit, and Windows has none, so each home records which of its
+ * files carry one.
+ */
 const EXECUTABLES_FILE = ".rakazo-executables.json";
+
+/** Runs at most `limit` of the tasks given to it at once; the rest wait their turn. */
+function lanes(limit: number) {
+  let free = limit;
+  const waiting: (() => void)[] = [];
+  return async <T>(task: () => Promise<T>): Promise<T> => {
+    if (free > 0) free -= 1;
+    else await new Promise<void>((resolve) => waiting.push(resolve));
+    try {
+      return await task();
+    } finally {
+      const next = waiting.shift();
+      if (next) next();
+      else free += 1;
+    }
+  };
+}
 
 /** A tool the gateway ran and refused, with the gateway's error code such as `not_found`. */
 export class WuyingToolError extends Error {
@@ -127,6 +177,36 @@ export function describeWuyingSandbox() {
   };
 }
 
+/** What the gateway's answer to one tool call means: the tool's data, or a refusal. */
+export function wuyingToolResult(tool: string, result: CallToolResult): WuyingToolResult {
+  const content = Array.isArray(result.content) ? result.content : [];
+  const text = content
+    .flatMap((item) => (item.type === "text" ? [item.text] : []))
+    .join("\n")
+    .trim();
+  const structured = result.structuredContent as
+    | { data?: unknown; error?: { code?: string; message?: string } }
+    | undefined;
+  // The gateway marks a command that exited non-zero or ran out of time as an error. The command
+  // still ran, and its output and exit code are the answer.
+  const ran =
+    tool === "process_exec" &&
+    !structured?.error &&
+    typeof (structured?.data as { status?: unknown } | undefined)?.status === "string";
+  if (structured?.error || (result.isError && !ran)) {
+    // Transport and gateway errors can echo the bearer token. Preserve only the error
+    // kind needed for file existence checks, never an untrusted message or response body.
+    const code = structured?.error?.code === "not_found" ? "not_found" : undefined;
+    throw new WuyingToolError(tool, code, `${tool} failed`);
+  }
+  return {
+    data: structured?.data ?? parseData(text),
+    images: content.flatMap((item) =>
+      item.type === "image" ? [{ data: item.data, mimeType: item.mimeType }] : [],
+    ),
+  };
+}
+
 /** One MCP session to the desktop's gateway, opened on first use and reopened after a failure. */
 export class WuyingMcpTools implements WuyingDesktopTools {
   private session?: Promise<McpSession>;
@@ -134,30 +214,11 @@ export class WuyingMcpTools implements WuyingDesktopTools {
   constructor(private readonly options: { url: string; token: string }) {}
 
   async call(tool: string, args: Record<string, unknown>, signal: AbortSignal) {
-    const result = await this.request(tool, args, signal);
-    const content = Array.isArray(result.content) ? result.content : [];
-    const text = content
-      .flatMap((item) => (item.type === "text" ? [item.text] : []))
-      .join("\n")
-      .trim();
-    const structured = result.structuredContent as
-      | { data?: unknown; error?: { code?: string; message?: string } }
-      | undefined;
-    if (result.isError || structured?.error) {
-      // Transport and gateway errors can echo the bearer token. Preserve only the error
-      // kind needed for file existence checks, never an untrusted message or response body.
-      const code = structured?.error?.code === "not_found" ? "not_found" : undefined;
-      throw new WuyingToolError(tool, code, `${tool} failed`);
-    }
-    return {
-      data: structured?.data ?? parseData(text),
-      images: content.flatMap((item) =>
-        item.type === "image" ? [{ data: item.data, mimeType: item.mimeType }] : [],
-      ),
-    };
+    return wuyingToolResult(tool, await this.request(tool, args, signal));
   }
 
   private async request(tool: string, args: Record<string, unknown>, signal: AbortSignal) {
+    const started = Date.now();
     for (let attempt = 0; ; attempt++) {
       signal.throwIfAborted();
       const pending = this.connect(signal);
@@ -174,8 +235,11 @@ export class WuyingMcpTools implements WuyingDesktopTools {
           void session.close();
         }
         signal.throwIfAborted();
-        if (attempt === 0 && (!session || RECONNECTABLE_TOOLS.has(tool)) && broken) {
-          await abortableDelay(GATEWAY_RECONNECT_MS, signal);
+        const retry = session
+          ? attempt === 0 && RECONNECTABLE_TOOLS.has(tool)
+          : Date.now() - started < GATEWAY_CONNECT_WAIT_MS;
+        if (broken && retry) {
+          await abortableDelay(Math.min(GATEWAY_RECONNECT_MS * 2 ** attempt, 4_000), signal);
           continue;
         }
         throw new SandboxUnresponsiveError(
@@ -206,156 +270,62 @@ export class WuyingMcpTools implements WuyingDesktopTools {
 }
 
 /**
- * The gateway reads output as UTF-8, while Windows consoles default to the system code page
- * (GBK on Chinese systems). PowerShell commands switch their output to UTF-8 first.
+ * Which OS the desktop runs, from the home folder its gateway reports: Windows sets USERPROFILE
+ * to a drive path, Linux sets HOME to an absolute one.
  */
-function utf8Output(argv: string[]): string[] {
-  const command = argv.indexOf("-Command");
-  if (!/^(powershell|pwsh)(\.exe)?$/i.test(argv[0] ?? "") || command < 0) return argv;
-  if (command + 1 >= argv.length) return argv;
-  const next = [...argv];
-  next[command + 1] =
-    `[Console]::OutputEncoding=[Text.Encoding]::UTF8;$OutputEncoding=[Text.Encoding]::UTF8;${argv[command + 1]}`;
-  return next;
-}
-
-/** One argument quoted the way Windows' CommandLineToArgvW reads it back. */
-export function quoteWindowsArgument(argument: string) {
-  if (argument && !/[\s"]/.test(argument)) return argument;
-  let quoted = '"';
-  let slashes = 0;
-  for (const char of argument) {
-    if (char === "\\") {
-      slashes += 1;
-      continue;
-    }
-    quoted += "\\".repeat(char === '"' ? slashes * 2 + 1 : slashes) + char;
-    slashes = 0;
+export async function detectWuyingPlatform(
+  tools: WuyingDesktopTools,
+  signal: AbortSignal,
+): Promise<WuyingPlatform> {
+  // A variable that is not set comes back with no value.
+  const variable = async (name: string) => {
+    const { data } = await tools.call("env_get", { name }, signal);
+    const value = (data as { value?: unknown } | undefined)?.value;
+    return typeof value === "string" ? value : "";
+  };
+  const profile = await variable("USERPROFILE");
+  if (/^[A-Za-z]:\\/.test(profile)) return windowsDesktop(profile.replace(/\\+$/, ""));
+  const home = await variable("HOME");
+  if (home.startsWith("/")) {
+    const shell = await variable("SHELL");
+    return linuxDesktop(home.replace(/\/+$/, ""), shell.startsWith("/") ? shell : "/bin/sh");
   }
-  return `${quoted}${"\\".repeat(slashes * 2)}"`;
+  throw new Error("The computer has no home folder");
 }
 
-// Key names as computer tools send them (X11 keysyms and common aliases), lowercased, mapped to
-// the gateway's own names and to SendKeys codes.
-const NAMED_KEYS: Record<string, { native?: string; sendKeys: string }> = {
-  return: { native: "Enter", sendKeys: "{ENTER}" },
-  enter: { native: "Enter", sendKeys: "{ENTER}" },
-  kp_enter: { native: "Enter", sendKeys: "{ENTER}" },
-  backspace: { native: "Backspace", sendKeys: "{BS}" },
-  tab: { native: "Tab", sendKeys: "{TAB}" },
-  escape: { native: "Escape", sendKeys: "{ESC}" },
-  esc: { native: "Escape", sendKeys: "{ESC}" },
-  space: { native: "Space", sendKeys: " " },
-  delete: { native: "Delete", sendKeys: "{DEL}" },
-  del: { native: "Delete", sendKeys: "{DEL}" },
-  home: { native: "Home", sendKeys: "{HOME}" },
-  end: { native: "End", sendKeys: "{END}" },
-  up: { native: "Up", sendKeys: "{UP}" },
-  down: { native: "Down", sendKeys: "{DOWN}" },
-  left: { native: "Left", sendKeys: "{LEFT}" },
-  right: { native: "Right", sendKeys: "{RIGHT}" },
-  prior: { native: "PageUp", sendKeys: "{PGUP}" },
-  page_up: { native: "PageUp", sendKeys: "{PGUP}" },
-  pageup: { native: "PageUp", sendKeys: "{PGUP}" },
-  next: { native: "PageDown", sendKeys: "{PGDN}" },
-  page_down: { native: "PageDown", sendKeys: "{PGDN}" },
-  pagedown: { native: "PageDown", sendKeys: "{PGDN}" },
-  insert: { sendKeys: "{INS}" },
-};
-const MODIFIERS: Record<string, { native: string; sendKeys?: string }> = {
-  ctrl: { native: "Control", sendKeys: "^" },
-  control: { native: "Control", sendKeys: "^" },
-  control_l: { native: "Control", sendKeys: "^" },
-  control_r: { native: "Control", sendKeys: "^" },
-  shift: { native: "Shift", sendKeys: "+" },
-  shift_l: { native: "Shift", sendKeys: "+" },
-  shift_r: { native: "Shift", sendKeys: "+" },
-  alt: { native: "Alt", sendKeys: "%" },
-  alt_l: { native: "Alt", sendKeys: "%" },
-  alt_r: { native: "Alt", sendKeys: "%" },
-  // SendKeys has no Windows key, so it can only be pressed alone.
-  super: { native: "Meta" },
-  super_l: { native: "Meta" },
-  meta: { native: "Meta" },
-  win: { native: "Meta" },
-  cmd: { native: "Meta" },
-};
+/** What a desktop runs and which common programs a command finds on it. */
+export interface WuyingSurvey {
+  system: string;
+  programs: Record<string, string | null>;
+}
 
 /**
- * One key press as the gateway's key name when it is a single key, or as a SendKeys string when
- * it needs modifiers held. Keys also arrive as `ctrl+a` in the key itself.
+ * Reads a survey's `name=value` lines. Shared desktops run everyone's commands as one account, so
+ * what a program prints about itself is not trusted with a place in another bot's instructions:
+ * only its version number is kept, and the system's name only in plain characters.
  */
-export function windowsKeyChord(
-  key: string,
-  modifiers: readonly string[] = [],
-): { native: string; sendKeys?: undefined } | { native?: undefined; sendKeys: string } {
-  const parts = [...modifiers, ...(key.length > 1 ? key.split("+") : [key])]
-    .map((part) => part.trim())
-    .filter(Boolean);
-  const main = parts.pop();
-  if (!main) throw new Error("No key to press");
-  const held = parts.map((part) => {
-    const modifier = MODIFIERS[part.toLowerCase()];
-    if (!modifier) throw new Error(`Unknown modifier key: ${part}`);
-    return modifier;
-  });
-  const lower = main.toLowerCase();
-  const fn = /^f([1-9]|1[0-6])$/.exec(lower);
-  const named = NAMED_KEYS[lower] ?? (fn ? { sendKeys: `{F${fn[1]}}` } : undefined);
-  const modifierOnly = MODIFIERS[lower];
-  if (!held.length) {
-    if (modifierOnly) return { native: modifierOnly.native };
-    if (named?.native) return { native: named.native };
-    if (main.length === 1) return { native: main };
+export function parseWuyingSurvey(stdout: string): WuyingSurvey | undefined {
+  const lines = new Map<string, string>();
+  for (const line of stdout.split(/\r?\n/)) {
+    const at = line.indexOf("=");
+    if (at > 0) lines.set(line.slice(0, at), line.slice(at + 1).trim());
   }
-  if (held.some((modifier) => !modifier.sendKeys) || modifierOnly)
-    throw new Error("This key combination is not available on Windows computers");
-  let code: string;
-  if (named) code = named.sendKeys;
-  else if (main.length === 1 && /^[\x20-\x7e]$/.test(main))
-    // SendKeys reads these characters as syntax, and a capital letter as Shift plus the letter.
-    code = /[+^%~(){}[\]]/.test(main) ? `{${main}}` : main.toLowerCase();
-  else throw new Error(`Unknown key: ${main}`);
-  return { sendKeys: `${held.map((modifier) => modifier.sendKeys).join("")}${code}` };
+  const system = (lines.get("system") ?? "")
+    .replace(/[^\w .,()/+-]/g, "")
+    .slice(0, 80)
+    .trim();
+  if (!system) return undefined;
+  const programs: Record<string, string | null> = {};
+  for (const name of WUYING_SURVEYED_PROGRAMS) {
+    const found = lines.get(name);
+    if (found === undefined) continue;
+    programs[name] = found ? (/\d+(?:\.\d+){1,3}/.exec(found)?.[0] ?? "") : null;
+  }
+  return { system, programs };
 }
 
-/** A PowerShell single-quoted string literal. PowerShell also closes one on curly single quotes. */
-export function psLiteral(value: string) {
-  return `'${value.replace(/['\u2018\u2019\u201A\u201B]/g, "$&$&")}'`;
-}
-
-/** Runs a UTF-8 script file without the execution policy that gates `-File`. */
-function psRunFile(path: string) {
-  return `Invoke-Expression (Get-Content -Raw -Encoding UTF8 -LiteralPath ${psLiteral(path)})`;
-}
-
-const HIDDEN_POWERSHELL = ["-NoLogo", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden"];
-
-/**
- * Starts the command with its output redirected to files and records its exit code last, so a
- * caller can read the output while it runs and knows it ended once the exit file exists.
- */
-function backgroundRunScript(
-  program: string,
-  args: string[],
-  paths: { cwd: string; out: string; err: string; exit: string },
-) {
-  const commandLine = args.map(quoteWindowsArgument).join(" ");
-  return [
-    "$ErrorActionPreference = 'Stop'",
-    "$code = 127",
-    "try {",
-    `  $p = Start-Process -FilePath ${psLiteral(program)}${commandLine ? ` -ArgumentList ${psLiteral(commandLine)}` : ""} -WorkingDirectory ${psLiteral(paths.cwd)} -RedirectStandardOutput ${psLiteral(paths.out)} -RedirectStandardError ${psLiteral(paths.err)} -NoNewWindow -PassThru`,
-    // Reading the handle first keeps ExitCode available after the wait.
-    "  $null = $p.Handle",
-    "  $p.WaitForExit()",
-    "  $code = $p.ExitCode",
-    "} catch {",
-    `  [IO.File]::WriteAllText(${psLiteral(paths.err)}, $_.Exception.Message)`,
-    "}",
-    `[IO.File]::WriteAllText(${psLiteral(`${paths.exit}.tmp`)}, [string]$code)`,
-    `Move-Item -LiteralPath ${psLiteral(`${paths.exit}.tmp`)} -Destination ${psLiteral(paths.exit)}`,
-  ].join("\r\n");
+function sha256(content: Uint8Array) {
+  return createHash("sha256").update(content).digest("hex");
 }
 
 function parseData(text: string): unknown {
@@ -380,14 +350,20 @@ interface PointerDown {
 /**
  * A bot computer on one Wuying cloud desktop. The ECD control plane powers it on and off and
  * issues screen logins; commands, files, screen and input go through the desktop's MCP gateway.
- * The desktop's disk persists, so each computer's home is a folder under the user profile.
+ * The desktop's disk persists, so each computer's home is a folder under the user's home folder.
+ * The desktop runs Windows or Linux; what differs between them is its `WuyingPlatform`.
  */
 export class WuyingSandboxProvider implements SandboxProvider {
-  private profile?: Promise<string>;
+  private platform?: Promise<WuyingPlatform>;
   private readonly scales = new Map<string, ScreenScale>();
   private readonly pointers = new Map<string, PointerDown>();
-  /** Background commands still running, by the run that started them. */
-  private readonly runApps = new Map<string, Set<string>>();
+  /** Shared by every read of this desktop, so a save and a download together stay within it. */
+  private readonly reading = lanes(READ_PARALLEL);
+  /** The look at the desktop's system and programs under way or last finished, and when it began. */
+  private survey?: { at: number; found: Promise<WuyingSurvey | undefined> };
+  private lastSurvey?: WuyingSurvey;
+  /** How to stop each background command still running, by the run that started it. */
+  private readonly runWork = new Map<string, Set<(signal: AbortSignal) => Promise<void>>>();
 
   constructor(
     private readonly options: Pick<
@@ -432,6 +408,7 @@ export class WuyingSandboxProvider implements SandboxProvider {
   ): Promise<ComputerRef> {
     if (!HOME_KEY.test(request.botId)) throw new Error("computer home key is not portable");
     const started = await this.ensureRunning(context.signal);
+    await this.waitForGateway(started ? GATEWAY_START_WAIT_MS : GATEWAY_WAIT_MS, context.signal);
     const home = await this.home(request.botId, context.signal);
     const existed = await this.exists(home, context.signal);
     return {
@@ -458,15 +435,9 @@ export class WuyingSandboxProvider implements SandboxProvider {
     runId: string,
     context: AdapterContext,
   ) {
-    const apps = this.runApps.get(runId);
-    if (!apps) return;
-    await Promise.all(
-      [...apps].map((appId) =>
-        this.tools
-          .call("app_stop", { app_id: appId, force: true }, context.signal)
-          .catch(() => undefined),
-      ),
-    );
+    const stops = this.runWork.get(runId);
+    if (!stops) return;
+    await Promise.all([...stops].map((stop) => stop(context.signal)));
   }
 
   ownsReference(computer: Pick<ComputerRef, "kind" | "providerRef">) {
@@ -488,11 +459,37 @@ export class WuyingSandboxProvider implements SandboxProvider {
   }
 
   async environment(computer: ComputerRef, context: AdapterContext) {
+    const desktop = await this.desktop(context.signal);
+    const home = await this.home(computer.botId, context.signal);
     return {
-      platform: "win32",
-      home: await this.home(computer.botId, context.signal),
-      shell: "powershell.exe",
+      platform: desktop.os,
+      home,
+      shell: desktop.shell,
+      ...(await this.surveyed(desktop, context.signal)),
     };
+  }
+
+  /**
+   * What the desktop runs and which common programs it has, looked at again for a task that
+   * starts a while after the last look. A caller that stops waiting gets the last one seen.
+   */
+  private async surveyed(desktop: WuyingPlatform, signal: AbortSignal) {
+    if (!this.survey || Date.now() - this.survey.at > SURVEY_KEEP_MS) {
+      const found = this.tools
+        .call(
+          "process_exec",
+          { ...desktop.survey(), output_limit: OUTPUT_LIMIT, timeout_ms: SURVEY_TIMEOUT_MS },
+          // Its own limit, not the caller's: tasks starting meanwhile share this look.
+          AbortSignal.timeout(SURVEY_TIMEOUT_MS + 5_000),
+        )
+        .then(({ data }) => parseWuyingSurvey((data as { stdout?: string })?.stdout ?? ""))
+        .catch(() => undefined);
+      this.survey = { at: Date.now(), found };
+      void found.then((survey) => {
+        if (survey) this.lastSurvey = survey;
+      });
+    }
+    return (await withAbort(this.survey.found, signal).catch(() => undefined)) ?? this.lastSurvey;
   }
 
   async workspaceDirectories(
@@ -507,6 +504,7 @@ export class WuyingSandboxProvider implements SandboxProvider {
       return [];
     }
     const parents = request.action === "list" ? ["bots", ".browser-profiles"] : [request.parent];
+    const desktop = await this.desktop(context.signal);
     const entries: string[] = [];
     for (const parent of parents) {
       if (parent !== "bots" && parent !== ".browser-profiles")
@@ -524,7 +522,7 @@ export class WuyingSandboxProvider implements SandboxProvider {
       for (const name of request.names) {
         await this.tools.call(
           "fs_delete",
-          { path: `${directory}\\${name}`, recursive: true },
+          { path: desktop.join(directory, name), recursive: true },
           context.signal,
         );
       }
@@ -537,16 +535,11 @@ export class WuyingSandboxProvider implements SandboxProvider {
     request: CommandRequest,
     context: AdapterContext,
   ): AsyncIterable<ProcessEvent> {
-    const [program = "cmd.exe", ...args] = utf8Output(
-      request.argv.length ? request.argv : ["cmd.exe", "/c", "echo ready"],
-    );
+    const { program, args, env } = (await this.desktop(context.signal)).command(request);
     const cwd = request.cwd
       ? await this.target(computer, request.cwd, context.signal)
       : await this.home(computer.botId, context.signal);
     await this.mkdirs(cwd, context.signal);
-    const env = { ...request.env };
-    // The gateway's environment overlay has no unset; an empty value is the closest it offers.
-    for (const name of request.unsetEnv ?? []) env[name] = "";
     const timeoutMs = boundedSandboxCommandTimeoutMs(request.timeoutMs);
     if (timeoutMs > MAX_COMMAND_MS) {
       yield* this.executeInBackground({ program, args, cwd, env, timeoutMs }, context);
@@ -597,70 +590,36 @@ export class WuyingSandboxProvider implements SandboxProvider {
     context: AdapterContext,
   ): AsyncIterable<ProcessEvent> {
     const { signal } = context;
-    const dir = `${await this.userProfile(signal)}\\rakazo\\.runs\\${randomUUID()}`;
+    const desktop = await this.desktop(signal);
+    const dir = this.runDir(desktop);
     const paths = {
+      dir,
       cwd: command.cwd,
-      out: `${dir}\\stdout`,
-      err: `${dir}\\stderr`,
-      exit: `${dir}\\exit`,
+      out: desktop.join(dir, "stdout"),
+      err: desktop.join(dir, "stderr"),
+      exit: desktop.join(dir, "exit"),
     };
     await this.mkdirs(dir, signal);
-    let { program, args } = command;
-    const script = args.indexOf("-Command");
-    if (/^(powershell|pwsh)(\.exe)?$/i.test(program) && script >= 0 && script + 1 < args.length) {
-      // Encoded, the command needs no quoting and keeps the exit code -Command gives it in the
-      // foreground. Only one too long for a command line goes through a file, which loses that.
-      const encoded = Buffer.from(args[script + 1] ?? "", "utf16le").toString("base64");
-      const encodedArgs = [
-        ...args.slice(0, script),
-        "-EncodedCommand",
-        encoded,
-        ...args.slice(script + 2),
-      ];
-      if ([program, ...encodedArgs].join(" ").length <= MAX_ENCODED_COMMAND_CHARS) {
-        args = encodedArgs;
-      } else {
-        await this.tools.call(
-          "fs_write",
-          {
-            path: `${dir}\\command.ps1`,
-            data: args[script + 1],
-            encoding: "utf8",
-            overwrite: true,
-          },
-          signal,
-        );
-        args = [...args.slice(0, script + 1), psRunFile(`${dir}\\command.ps1`)];
-      }
-    }
-    await this.tools.call(
-      "fs_write",
-      {
-        path: `${dir}\\run.ps1`,
-        data: backgroundRunScript(program, args, paths),
-        encoding: "utf8",
-        overwrite: true,
-      },
+    const launch = desktop.background(command.program, command.args, paths);
+    const appId = await this.start(
+      desktop,
+      dir,
+      launch,
+      { cwd: command.cwd, env: command.env },
       signal,
     );
-    program = "powershell.exe";
-    const { data } = await this.tools.call(
-      "app_start",
-      {
-        program,
-        args: [...HIDDEN_POWERSHELL, "-Command", psRunFile(`${dir}\\run.ps1`)],
-        cwd: command.cwd,
-        env: command.env,
-      },
-      signal,
-    );
-    const appId = (data as { app_id?: string }).app_id;
     if (!appId) throw new SandboxUnresponsiveError("The computer did not start the command");
+    const stop = async (stopSignal: AbortSignal) => {
+      await this.tools
+        .call("app_stop", { app_id: appId, force: true }, stopSignal)
+        .catch(() => undefined);
+      if (launch.stop) await this.script(launch.stop, stopSignal).catch(() => undefined);
+    };
     const runId = context.runId;
     if (runId) {
-      const apps = this.runApps.get(runId) ?? new Set<string>();
-      apps.add(appId);
-      this.runApps.set(runId, apps);
+      const stops = this.runWork.get(runId) ?? new Set();
+      stops.add(stop);
+      this.runWork.set(runId, stops);
     }
     const streams = {
       stdout: { path: paths.out, offset: 0, decoder: new TextDecoder() },
@@ -713,47 +672,50 @@ export class WuyingSandboxProvider implements SandboxProvider {
         await sleep(RUN_POLL_MS, undefined, { signal });
       }
     } finally {
-      if (runId) this.runApps.get(runId)?.delete(appId);
+      if (runId) this.runWork.get(runId)?.delete(stop);
       // Stopping and cleanup must not use the run's signal, which may be what ended it.
       const cleanup = AbortSignal.timeout(15_000);
-      if (!finished) {
-        await this.tools
-          .call("app_stop", { app_id: appId, force: true }, cleanup)
-          .catch(() => undefined);
-      }
+      if (!finished) await stop(cleanup);
       await this.tools
         .call("fs_delete", { path: dir, recursive: true }, cleanup)
         .catch(() => undefined);
     }
   }
 
-  /**
-   * The gateway presses one key per call and releases it before the next, so a chord goes to
-   * Windows' own SendKeys from a windowless script that leaves the foreground window focused.
-   */
-  private async sendKeys(keys: string, signal: AbortSignal) {
-    const dir = `${await this.userProfile(signal)}\\rakazo\\.runs\\${randomUUID()}`;
-    const done = `${dir}\\done`;
-    await this.mkdirs(dir, signal);
-    try {
+  /** Writes a launch's files into its run folder and starts its program out of sight. */
+  private async start(
+    desktop: WuyingPlatform,
+    dir: string,
+    launch: WuyingLaunch,
+    options: { cwd?: string; env?: Record<string, string> },
+    signal: AbortSignal,
+  ) {
+    for (const file of launch.files) {
       await this.tools.call(
         "fs_write",
-        {
-          path: `${dir}\\keys.vbs`,
-          data: [
-            `CreateObject("WScript.Shell").SendKeys "${keys.replace(/"/g, '""')}"`,
-            `CreateObject("Scripting.FileSystemObject").CreateTextFile("${done}").Close`,
-          ].join("\r\n"),
-          encoding: "utf8",
-          overwrite: true,
-        },
+        { path: desktop.join(dir, file.name), data: file.data, encoding: "utf8", overwrite: true },
         signal,
       );
-      await this.tools.call(
-        "app_start",
-        { program: "wscript.exe", args: ["//B", "//Nologo", `${dir}\\keys.vbs`] },
-        signal,
-      );
+    }
+    const { data } = await this.tools.call(
+      "app_start",
+      { program: launch.program, args: launch.args, ...options },
+      signal,
+    );
+    return (data as { app_id?: string }).app_id;
+  }
+
+  /**
+   * The gateway presses one key per call and releases it before the next, so a chord goes to
+   * the desktop's own key sender, which marks the run folder once the keys are sent.
+   */
+  private async sendChord(chord: string, signal: AbortSignal) {
+    const desktop = await this.desktop(signal);
+    const dir = this.runDir(desktop);
+    const done = desktop.join(dir, "done");
+    await this.mkdirs(dir, signal);
+    try {
+      await this.start(desktop, dir, desktop.chord(chord, { dir, done }), {}, signal);
       const deadline = Date.now() + 10_000;
       while (!(await this.exists(done, signal))) {
         if (Date.now() >= deadline) throw new SandboxUnresponsiveError("The keys were not sent");
@@ -861,7 +823,8 @@ export class WuyingSandboxProvider implements SandboxProvider {
     directory: string,
     context: AdapterContext,
   ): Promise<ComputerFileEntry[]> {
-    const relative = normalizeDesktopWorkspacePath(directory, "win32");
+    const { os } = await this.desktop(context.signal);
+    const relative = normalizeDesktopWorkspacePath(directory, os);
     const target = await this.target(computer, relative, context.signal);
     const executables = await this.executables(computer, context.signal);
     return (await this.list(target, context.signal)).flatMap((entry) => {
@@ -886,46 +849,69 @@ export class WuyingSandboxProvider implements SandboxProvider {
   ) {
     const target = await this.target(computer, filePath, context.signal);
     const limit = Math.min(options?.maxBytes ?? MAX_FILE_BYTES, MAX_FILE_BYTES);
-    const chunks: Buffer[] = [];
-    let offset = 0;
-    for (;;) {
-      const { data } = await this.tools.call(
-        "fs_read",
-        { path: target, encoding: "base64", offset, max_bytes: READ_CHUNK_BYTES },
-        context.signal,
+    const piece = (offset: number, signal: AbortSignal) =>
+      this.reading(async () => {
+        signal.throwIfAborted();
+        const { data } = await this.tools.call(
+          "fs_read",
+          { path: target, encoding: "base64", offset, max_bytes: READ_CHUNK_BYTES },
+          signal,
+        );
+        const read = data as { data?: string; size?: number; truncated?: boolean };
+        if ((read.size ?? 0) > limit) throw new Error(`computer file exceeds ${limit} bytes`);
+        return {
+          bytes: Buffer.from(read.data ?? "", "base64"),
+          size: read.size ?? 0,
+          more: read.truncated === true,
+        };
+      });
+    let last = await piece(0, context.signal);
+    const pieces = [last.bytes];
+    let offset = last.bytes.length;
+    if (last.more && offset > 0 && last.size > offset) {
+      // The size is known now, so the rest is asked for together rather than a piece a round trip.
+      const offsets: number[] = [];
+      for (let at = offset; at < last.size; at += READ_CHUNK_BYTES) offsets.push(at);
+      const stop = new AbortController();
+      const signal = AbortSignal.any([context.signal, stop.signal]);
+      const rest = await Promise.all(offsets.map((at) => piece(at, signal))).catch(
+        (error: unknown) => {
+          stop.abort();
+          throw error;
+        },
       );
-      const read = data as {
-        data?: string;
-        bytes_read?: number;
-        size?: number;
-        truncated?: boolean;
-      };
-      if ((read.size ?? 0) > limit) throw new Error(`computer file exceeds ${limit} bytes`);
-      const chunk = Buffer.from(read.data ?? "", "base64");
-      chunks.push(chunk);
-      offset += chunk.length;
-      if (!read.truncated || chunk.length === 0) break;
+      for (const next of rest) {
+        pieces.push(next.bytes);
+        offset += next.bytes.length;
+        last = next;
+        // A piece that came back short would leave a gap before the next: read on from its end.
+        if (next.more && next.bytes.length < READ_CHUNK_BYTES) break;
+      }
     }
-    return new Uint8Array(Buffer.concat(chunks));
+    // A gateway that gave no size, or a file that grew meanwhile: read on to its end.
+    while (last.more && last.bytes.length > 0) {
+      last = await piece(offset, context.signal);
+      pieces.push(last.bytes);
+      offset += last.bytes.length;
+    }
+    return new Uint8Array(Buffer.concat(pieces));
   }
 
   async writeFile(computer: ComputerRef, file: PortableFile, context: AdapterContext) {
-    if (file.content.byteLength > MAX_FILE_BYTES)
-      throw new Error(`computer file exceeds ${MAX_FILE_BYTES} bytes`);
+    if (file.content.byteLength > MAX_WRITE_BYTES)
+      throw new Error(`computer file exceeds ${MAX_WRITE_BYTES} bytes`);
+    const desktop = await this.desktop(context.signal);
     const target = await this.target(computer, file.path, context.signal);
-    await this.mkdirs(target.slice(0, target.lastIndexOf("\\")), context.signal);
-    await this.tools.call(
-      "fs_write",
-      {
-        path: target,
-        data: Buffer.from(file.content).toString("base64"),
-        encoding: "base64",
-        overwrite: true,
-      },
-      context.signal,
-    );
-    const path = normalizeDesktopWorkspacePath(file.path, "win32");
+    await this.mkdirs(target.slice(0, target.lastIndexOf(desktop.separator)), context.signal);
+    // Only chat attachments can arrive through the screen; other writes skip the extra check.
+    const attachment = /(^|[\\/])attachments[\\/]/.test(file.path);
+    if (!attachment || !(await this.adoptScreenUpload(target, file.content, context.signal)))
+      await this.writeBytes(target, file.content, context.signal);
+    const path = normalizeDesktopWorkspacePath(file.path, desktop.os);
     const executables = await this.executables(computer, context.signal);
+    // Where files carry the bit, a new copy starts without it and a replaced one may keep it.
+    if (desktop.setExecutable && (file.executable || executables.has(path)))
+      await this.script(desktop.setExecutable(target, Boolean(file.executable)), context.signal);
     if (executables.has(path) === Boolean(file.executable)) return;
     if (file.executable) executables.add(path);
     else executables.delete(path);
@@ -939,6 +925,97 @@ export class WuyingSandboxProvider implements SandboxProvider {
       },
       context.signal,
     );
+  }
+
+  /**
+   * A file the person already sent through the screen's Web SDK waits in Downloads. Moves it
+   * into place when it is the same file, so it is not sent again; anything else, a file still
+   * arriving included, leaves the write to the gateway.
+   */
+  private async adoptScreenUpload(target: string, content: Uint8Array, signal: AbortSignal) {
+    const script = (await this.desktop(signal)).adoptUpload(
+      attachmentScreenUploadName(target),
+      target,
+      content.byteLength,
+      sha256(content),
+    );
+    try {
+      return (await this.script(script, signal)).trim() === "moved";
+    } catch {
+      signal.throwIfAborted();
+      return false;
+    }
+  }
+
+  /** Writes small files in one call and larger ones in pieces joined on the computer. */
+  private async writeBytes(target: string, content: Uint8Array, signal: AbortSignal) {
+    const write = (path: string, bytes: Uint8Array) =>
+      this.tools.call(
+        "fs_write",
+        { path, data: Buffer.from(bytes).toString("base64"), encoding: "base64", overwrite: true },
+        signal,
+      );
+    if (content.byteLength <= WRITE_CHUNK_BYTES) {
+      await write(target, content);
+      return;
+    }
+    const desktop = await this.desktop(signal);
+    const count = Math.ceil(content.byteLength / WRITE_CHUNK_BYTES);
+    // Its own names, so two writes of one file never join or remove each other's pieces.
+    const stem = `${target}.${randomUUID().slice(0, 8)}`;
+    let next = 0;
+    let failed = false;
+    const send = async () => {
+      while (!failed && next < count) {
+        const index = next++;
+        const path = `${stem}.part${index}`;
+        const bytes = content.subarray(index * WRITE_CHUNK_BYTES, (index + 1) * WRITE_CHUNK_BYTES);
+        try {
+          await write(path, bytes).catch((error: unknown) => {
+            // Only this write reads the piece, so one the gateway dropped is safe to send again.
+            if (!(error instanceof SandboxUnresponsiveError) || signal.aborted) throw error;
+            return write(path, bytes);
+          });
+        } catch (error) {
+          failed = true;
+          throw error;
+        }
+      }
+    };
+    try {
+      const sent = await Promise.allSettled(
+        Array.from({ length: Math.min(WRITE_PARALLEL, count) }, send),
+      );
+      const refused = sent.find((result) => result.status === "rejected");
+      if (refused) throw refused.reason;
+      // Joined beside the target and checked whole before it replaces what was there.
+      await this.script(desktop.joinPieces(stem, count, sha256(content), target), signal);
+    } finally {
+      await this.script(desktop.removePieces(stem, count), AbortSignal.timeout(30_000)).catch(
+        () => undefined,
+      );
+    }
+  }
+
+  /** Runs a short script in the desktop's own shell in one gateway call and returns its output. */
+  private async script(text: string, signal: AbortSignal) {
+    const { data } = await this.tools.call(
+      "process_exec",
+      {
+        ...(await this.desktop(signal)).script(text),
+        output_limit: OUTPUT_LIMIT,
+        timeout_ms: 50_000,
+      },
+      signal,
+    );
+    const result = data as { stdout?: string; stderr?: string; exit_code?: number | null };
+    if (result.exit_code !== 0)
+      // The first line says what went wrong; the rest quotes the script.
+      throw new Error(
+        result.stderr?.trim().split(/\r?\n/)[0]?.slice(0, 200) ||
+          "The computer could not finish writing the file",
+      );
+    return result.stdout ?? "";
   }
 
   private async executables(computer: ComputerRef, signal: AbortSignal) {
@@ -989,11 +1066,36 @@ export class WuyingSandboxProvider implements SandboxProvider {
       }
     };
     await walk("");
-    for (const file of files) {
+    // Read ahead of the caller, several files at once, and handed over in the order listed.
+    const ahead: { file: ComputerFileEntry; content: Promise<Uint8Array> }[] = [];
+    let next = 0;
+    let held = 0;
+    const readNext = () => {
+      const file = files[next];
+      if (!file) return false;
+      if (
+        ahead.length > 0 &&
+        (ahead.length >= READ_AHEAD_FILES || held + file.size > READ_AHEAD_BYTES)
+      )
+        return false;
+      next += 1;
+      held += file.size;
+      const content = this.readFile(computer, file.path, context);
+      // Reported when the caller reaches this file.
+      content.catch(() => undefined);
+      ahead.push({ file, content });
+      return true;
+    };
+    for (;;) {
+      while (readNext());
+      const reading = ahead.shift();
+      if (!reading) return;
+      const content = await reading.content;
+      held -= reading.file.size;
       yield {
-        path: file.path,
-        content: await this.readFile(computer, file.path, context),
-        ...(file.executable ? { executable: true } : {}),
+        path: reading.file.path,
+        content,
+        ...(reading.file.executable ? { executable: true } : {}),
       };
     }
   }
@@ -1064,32 +1166,47 @@ export class WuyingSandboxProvider implements SandboxProvider {
     }
   }
 
-  private async home(homeKey: string, signal: AbortSignal) {
-    if (!HOME_KEY.test(homeKey)) throw new Error("computer home key is not portable");
-    return `${await this.userProfile(signal)}\\rakazo\\${homeKey}`;
+  /** Until the desktop's gateway answers, or the time runs out on a gateway that stays down. */
+  private async waitForGateway(timeoutMs: number, signal: AbortSignal) {
+    const deadline = Date.now() + timeoutMs;
+    for (;;) {
+      try {
+        await this.desktop(signal);
+        return;
+      } catch (error) {
+        if (!(error instanceof SandboxUnresponsiveError) || Date.now() >= deadline) throw error;
+        await abortableDelay(GATEWAY_POLL_MS, signal);
+      }
+    }
   }
 
-  private userProfile(signal: AbortSignal) {
-    this.profile ??= this.tools
-      .call("env_get", { name: "USERPROFILE" }, signal)
-      .then(({ data }) => {
-        const value = (data as { value?: string } | undefined)?.value;
-        if (!value || !/^[A-Za-z]:\\/.test(value))
-          throw new Error("The computer has no user profile folder");
-        return value.replace(/\\+$/, "");
-      });
-    const pending = this.profile;
+  private async home(homeKey: string, signal: AbortSignal) {
+    if (!HOME_KEY.test(homeKey)) throw new Error("computer home key is not portable");
+    const desktop = await this.desktop(signal);
+    return desktop.join(desktop.profile, "rakazo", homeKey);
+  }
+
+  /** The desktop's OS and home folder, asked of its gateway once. */
+  private desktop(signal: AbortSignal) {
+    this.platform ??= detectWuyingPlatform(this.tools, signal);
+    const pending = this.platform;
     pending.catch(() => {
-      if (this.profile === pending) this.profile = undefined;
+      if (this.platform === pending) this.platform = undefined;
     });
     return pending;
   }
 
-  /** A workspace-relative path as an absolute Windows path inside this computer's home. */
+  /** A folder of its own for one detached command or key chord, removed when it ends. */
+  private runDir(desktop: WuyingPlatform) {
+    return desktop.join(desktop.profile, "rakazo", ".runs", randomUUID());
+  }
+
+  /** A workspace-relative path as an absolute path inside this computer's home. */
   private async target(computer: ComputerRef, relative: string, signal: AbortSignal) {
-    const normalized = normalizeDesktopWorkspacePath(relative, "win32");
+    const desktop = await this.desktop(signal);
+    const normalized = normalizeDesktopWorkspacePath(relative, desktop.os);
     const home = await this.home(computer.botId, signal);
-    return normalized ? `${home}\\${normalized.replace(/\//g, "\\")}` : home;
+    return normalized ? desktop.join(home, ...normalized.split("/")) : home;
   }
 
   private async exists(target: string, signal: AbortSignal) {
@@ -1105,14 +1222,19 @@ export class WuyingSandboxProvider implements SandboxProvider {
   /** fs_mkdir makes one level, so walk down from the profile creating what is missing. */
   private async mkdirs(target: string, signal: AbortSignal) {
     if (await this.exists(target, signal)) return;
-    const profile = await this.userProfile(signal);
-    if (!target.toLowerCase().startsWith(`${profile.toLowerCase()}\\`))
-      throw new Error("Path escapes the computer workspace");
-    let current = profile;
-    for (const segment of target.slice(profile.length + 1).split("\\")) {
-      current = `${current}\\${segment}`;
-      if (!(await this.exists(current, signal)))
-        await this.tools.call("fs_mkdir", { path: current }, signal);
+    const desktop = await this.desktop(signal);
+    const below = desktop.below(target);
+    if (!below) throw new Error("Path escapes the computer workspace");
+    let current = desktop.profile;
+    for (const segment of below) {
+      current = desktop.join(current, segment);
+      if (await this.exists(current, signal)) continue;
+      const folder = current;
+      await this.tools.call("fs_mkdir", { path: folder }, signal).catch(async (error: unknown) => {
+        // The gateway refuses a folder that is already there, as when another call just made it.
+        if (!(error instanceof WuyingToolError) || !(await this.exists(folder, signal)))
+          throw error;
+      });
     }
   }
 
@@ -1121,6 +1243,7 @@ export class WuyingSandboxProvider implements SandboxProvider {
     signal: AbortSignal,
     overflow = () => new Error(`computer folder has more than ${LIST_LIMIT} entries`),
   ) {
+    const { separator } = await this.desktop(signal);
     const { data } = await this.tools.call(
       "fs_list",
       { path: directory, limit: LIST_LIMIT },
@@ -1132,7 +1255,7 @@ export class WuyingSandboxProvider implements SandboxProvider {
     };
     if (listing.truncated) throw overflow();
     return (listing.entries ?? []).flatMap((entry) => {
-      const name = entry.path?.split("\\").pop();
+      const name = entry.path?.split(separator).pop();
       if (!name || entry.kind === "symlink") return [];
       return [
         {
@@ -1155,13 +1278,14 @@ export class WuyingSandboxProvider implements SandboxProvider {
       return;
     }
     if (action.kind === "clipboard") {
+      (await this.desktop(signal)).assertTypeable(action.text);
       await this.tools.call("input_text", { text: action.text }, signal);
       return;
     }
     if (action.kind === "key") {
-      const chord = windowsKeyChord(action.key, action.modifiers);
-      if (chord.sendKeys !== undefined) await this.sendKeys(chord.sendKeys, signal);
-      else await this.tools.call("input_keyboard", { key: chord.native, action: "press" }, signal);
+      const press = (await this.desktop(signal)).keyPress(action.key, action.modifiers);
+      if (press.chord !== undefined) await this.sendChord(press.chord, signal);
+      else await this.tools.call("input_keyboard", { key: press.native, action: "press" }, signal);
       return;
     }
     if (action.kind === "pointer") {
@@ -1213,7 +1337,8 @@ export class WuyingSandboxProvider implements SandboxProvider {
     }
     if (action.kind === "open") {
       const target = await this.target(computer, action.path, signal);
-      await this.tools.call("app_start", { program: "explorer.exe", args: [target] }, signal);
+      const { opener } = await this.desktop(signal);
+      await this.tools.call("app_start", { program: opener, args: [target] }, signal);
       return;
     }
     if (action.kind === "launch") {

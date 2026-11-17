@@ -1,4 +1,7 @@
 export const DE_MESSAGES: Record<string, string> = {
+  "Runs on": "Läuft auf",
+  "Cloud computer": "Cloud-Computer",
+  "Default ({name})": "Standard ({name})",
   Snooze: "Schlummern",
   Snoozed: "Geschlummert",
   Unsnooze: "Nicht mehr schlummern",

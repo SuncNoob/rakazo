@@ -72,10 +72,18 @@ export type ComputerKeyInput = {
    */
   userId: string;
   botId?: string;
+  /**
+   * The cloud computer the bot chose. Bots that choose the same one share a Team Computer there;
+   * bots that chose none share the default Team Computer.
+   */
+  cloudComputerId?: string | null;
 };
 
 export function computerScopeKey(input: ComputerKeyInput) {
-  if (input.mode === "team") return `team:${input.spaceId}:${input.userId}`;
+  if (input.mode === "team") {
+    const team = `team:${input.spaceId}:${input.userId}`;
+    return input.cloudComputerId ? `${team}:cloud:${input.cloudComputerId}` : team;
+  }
   if (!input.botId) throw new Error("Dedicated computers require a bot id");
   return `bot:${input.botId}`;
 }
@@ -88,8 +96,13 @@ export function computerScopeKey(input: ComputerKeyInput) {
  */
 export function computerHomeKey(input: ComputerKeyInput) {
   if (input.mode === "team") {
+    // A chosen cloud computer gets a home of its own, so its files never mix with the default's.
     const digest = createHash("sha256")
-      .update(`${input.spaceId}:${input.userId}`)
+      .update(
+        input.cloudComputerId
+          ? `${input.spaceId}:${input.userId}:${input.cloudComputerId}`
+          : `${input.spaceId}:${input.userId}`,
+      )
       .digest("hex")
       .slice(0, 32);
     return `team-${digest}`;
@@ -291,15 +304,11 @@ export async function clearEndedExecutionRunBinding(
   });
 }
 
+type ComputerRecordInput = ComputerKeyInput & { kind: string };
+
 async function upsertComputerRecord(
   prisma: ComputerDb,
-  input: {
-    mode: ComputerMode;
-    spaceId: string;
-    userId: string;
-    botId?: string;
-    kind: string;
-  },
+  input: ComputerRecordInput,
   scopeKey: string,
 ) {
   return prisma.computer.upsert({
@@ -311,6 +320,8 @@ async function upsertComputerRecord(
       scopeKey,
       homeKey: await availableHomeKey(prisma, input, scopeKey),
       kind: input.kind,
+      // Team Computers only: a cloud computer is shared, never one bot's private machine.
+      cloudComputerId: input.mode === "team" ? (input.cloudComputerId ?? null) : null,
     },
     update: {},
   });
@@ -342,13 +353,7 @@ async function availableHomeKey(
 
 async function ensureComputerRecordWithQuota(
   tx: ComputerTx,
-  input: {
-    mode: ComputerMode;
-    spaceId: string;
-    userId: string;
-    botId?: string;
-    kind: string;
-  },
+  input: ComputerRecordInput,
   limit: number,
   scopeKey: string,
 ) {
@@ -377,16 +382,7 @@ function isTransactionClient(prisma: ComputerClient): prisma is ComputerTx {
   return typeof prisma.$queryRaw === "function" && typeof prisma.$transaction !== "function";
 }
 
-export async function ensureComputerRecord(
-  prisma: ComputerClient,
-  input: {
-    mode: ComputerMode;
-    spaceId: string;
-    userId: string;
-    botId?: string;
-    kind: string;
-  },
-) {
+export async function ensureComputerRecord(prisma: ComputerClient, input: ComputerRecordInput) {
   const limit = resolveMaxComputersPerUser();
   const scopeKey = computerScopeKey(input);
   if (limit <= 0) return upsertComputerRecord(prisma, input, scopeKey);

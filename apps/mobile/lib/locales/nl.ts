@@ -1,4 +1,7 @@
 export const NL_MESSAGES: Record<string, string> = {
+  "Runs on": "Draait op",
+  "Cloud computer": "Cloudcomputer",
+  "Default ({name})": "Standaard ({name})",
   Snooze: "Snoozen",
   Snoozed: "Gesnoozed",
   Unsnooze: "Niet meer snoozen",

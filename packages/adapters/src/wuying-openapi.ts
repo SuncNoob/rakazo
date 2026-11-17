@@ -1,4 +1,5 @@
 import { SandboxRateLimitError, SandboxUnresponsiveError } from "@rakazo/adapter-kit";
+import { abortableDelay } from "@rakazo/core";
 import { sandboxNotFoundError } from "./sandbox-errors.js";
 
 /** Desktop states the ECD API reports; anything else is treated as in transition. */
@@ -19,6 +20,8 @@ export interface WuyingControlPlane {
 }
 
 const REQUEST_TIMEOUT_MS = 15_000;
+/** Reads that fail for no stated reason are asked once more before the screen or run gives up. */
+const READ_RETRY_MS = 1_000;
 
 // Resolves the constructor from SDK builds that publish CommonJS with a default export,
 // under both Node and bundler module resolution.
@@ -64,7 +67,7 @@ export class WuyingOpenApi implements WuyingControlPlane {
   constructor(private readonly config: WuyingOpenApiConfig) {}
 
   async desktopStatus(desktopId: string, signal: AbortSignal) {
-    return this.call("DescribeDesktops", signal, async () => {
+    return this.read("DescribeDesktops", signal, async () => {
       const { ecd, desktop, runtime } = await this.load();
       signal.throwIfAborted();
       const response = await desktop.describeDesktopsWithOptions(
@@ -101,7 +104,7 @@ export class WuyingOpenApi implements WuyingControlPlane {
   }
 
   async authCode(endUserId: string, signal: AbortSignal) {
-    const code = await this.call("GetAuthCode", signal, async () => {
+    const code = await this.read("GetAuthCode", signal, async () => {
       const { appstream, login, runtime } = await this.load();
       signal.throwIfAborted();
       const response = await login.getAuthCodeWithOptions(
@@ -121,6 +124,17 @@ export class WuyingOpenApi implements WuyingControlPlane {
       if (this.clients === pending) this.clients = undefined;
     });
     return pending;
+  }
+
+  /** A call with no side effect, such as a status read or a fresh login code, may be repeated. */
+  private async read<T>(action: string, signal: AbortSignal, request: () => Promise<T>) {
+    try {
+      return await this.call(action, signal, request);
+    } catch (error) {
+      if (!(error instanceof SandboxUnresponsiveError)) throw error;
+      await abortableDelay(READ_RETRY_MS, signal);
+      return this.call(action, signal, request);
+    }
   }
 
   private async call<T>(

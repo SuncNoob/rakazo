@@ -7,7 +7,9 @@ import {
   isRunningShellCommand,
   observeShellCommand,
   SHELL_STILL_RUNNING_NOTICE,
+  withLateShellsNote,
 } from "./shell-command-stream.js";
+import { NO_RESPONSE } from "./silent-reply.js";
 
 const SIGN_IN = "Open https://example.com/device and enter the code ABCD-1234\n";
 
@@ -417,6 +419,17 @@ describe("deliverFinishedShells", () => {
     expect(pending).toEqual([]);
   });
 
+  it("says when output arrives after the bot already replied", async () => {
+    const finished = () => Promise.resolve({ stdout: "done\n", stderr: "", code: 0 });
+    const afterReply: boolean[] = [];
+    const record = (_text: string, late: boolean) => afterReply.push(late);
+    await deliverFinishedShells(record, [finished()], {
+      toolResults: [{ toolName: "read_file", details: {} }],
+    });
+    await deliverFinishedShells(record, [finished()], { toolResults: [] });
+    expect(afterReply).toEqual([false, true]);
+  });
+
   it("hands the bot the end of long output, where failures are printed", async () => {
     const followUps: string[] = [];
     await deliverFinishedShells(
@@ -476,6 +489,15 @@ function finishedBody(stream: "stdout" | "stderr", output: string): string {
   expect(text.startsWith(prefix)).toBe(true);
   return text.slice(prefix.length);
 }
+
+describe("withLateShellsNote", () => {
+  it("lets the bot stay quiet about output that changes nothing it said", () => {
+    const text = withLateShellsNote("exit code: 0");
+    expect(text).toContain("finished since your last reply");
+    expect(text).toContain(`reply with exactly ${NO_RESPONSE}`);
+    expect(text.endsWith("\n\nexit code: 0")).toBe(true);
+  });
+});
 
 describe("formatFinishedShellCommand", () => {
   it.each(["stdout", "stderr"] as const)(

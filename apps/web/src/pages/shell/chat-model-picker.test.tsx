@@ -82,6 +82,27 @@ describe("ChatModelPicker", () => {
       input.dispatchEvent(new Event("input", { bubbles: true }));
     });
 
+  it("opens a short list as a searchable menu above the composer", () => {
+    act(() =>
+      root.render(
+        <ChatModelPicker
+          id="model"
+          compact
+          choices={choices(2)}
+          value="openrouter::vendor/model-1"
+          onChange={onChange}
+        />,
+      ),
+    );
+    expect(container.querySelector("select")).toBeNull();
+    const trigger = container.querySelector<HTMLButtonElement>("button#model")!;
+    expect(trigger.getAttribute("aria-label")).toBe("Model: Model 1 (OpenRouter)");
+    act(() => trigger.click());
+    expect(popoverProps).toHaveBeenLastCalledWith(expect.objectContaining({ side: "top" }));
+    act(() => (options()[2] as HTMLElement).click());
+    expect(onChange).toHaveBeenCalledWith("openrouter::vendor/model-2");
+  });
+
   it("keeps the native select for a short list", () => {
     render(choices(9), "");
     expect(container.querySelector("select")?.options).toHaveLength(10);

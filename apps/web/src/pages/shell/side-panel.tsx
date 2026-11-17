@@ -201,6 +201,15 @@ export function ShellSidePanel({
               onOpenConnections={() => openSettings("models")}
               memoryProviderConfigured={memoryProviderConfigured}
               onSkillsChange={setAgentSkills}
+              onChooseCloudComputer={async (cloudComputerId) => {
+                const updated = await rpc.bots.setComputer({
+                  botId: active.id,
+                  mode: "team",
+                  cloudComputerId,
+                });
+                setBots((current) => current.map((bot) => (bot.id === updated.id ? updated : bot)));
+                await refreshBots().catch(() => undefined);
+              }}
               onSave={async ({ computerMode, ...patch }) => {
                 if (computerMode !== undefined && computerMode !== active.computerMode) {
                   await rpc.bots.setComputer({

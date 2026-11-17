@@ -12,6 +12,8 @@ import { attachmentMaxBytes, attachmentMaxCount, attachmentSizeLabel } from "@ra
 import type { ComposerMention } from "@rakazo/core";
 import {
   applyThreadSendReceipt,
+  attachmentComputerPath,
+  attachmentScreenUploadName,
   attachmentsForThread,
   inferAttachmentMimeType,
   isImageInputConfirmation,
@@ -22,6 +24,7 @@ import type { RefObject } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { requestBrowserNotificationPermission } from "../../lib/browser-notifications";
 import { setComposerUnsavedWork } from "../../lib/composer-draft";
+import { sendThroughScreen } from "../../lib/computer-screen-upload";
 import { scheduleFocusPrompt } from "../../lib/focus-prompt";
 import type { PageSession } from "../../lib/pages";
 import {
@@ -295,10 +298,6 @@ export function useComposerActions({
           continue;
         }
         const mimeType = inferAttachmentMimeType(file.name, file.type);
-        if (!mimeType) {
-          skipped.push(file.name);
-          continue;
-        }
         next.push({
           // A client id, not file metadata: two picks of equal metadata are separate attachments.
           id: newClientId(),
@@ -425,9 +424,6 @@ export function useComposerActions({
             continue;
           }
           const mimeType = inferAttachmentMimeType(pending.file.name, pending.file.type);
-          if (!mimeType) {
-            throw new Error(t`Unsupported file type: ${pending.file.name}`);
-          }
           const file = await prepareImage(pending.file);
           const contentBase64 = await readFileAsBase64(file);
           // Stable per pending attachment, so a retry under a new send nonce
@@ -454,6 +450,13 @@ export function useComposerActions({
           );
           uploaded.set(pending.file, artifact.id);
           artifactIds.push(artifact.id);
+          // An open Wuying screen sends it to the desktop now, under the name the run looks for.
+          if (botTarget) {
+            const name = attachmentScreenUploadName(
+              attachmentComputerPath(artifact.id, artifact.mimeType),
+            );
+            sendThroughScreen(botTarget, new File([file], name, { type: artifact.mimeType }));
+          }
         }
         const payload = {
           ...(groupTarget ? { groupId: groupTarget } : { botId: botTarget! }),

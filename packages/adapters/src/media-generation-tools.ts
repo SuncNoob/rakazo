@@ -36,6 +36,8 @@ export async function generateMediaFromTool(options: {
     job: { id: string; result: { provider: string; jobId?: string } },
   ) => Promise<{ artifactId: string; block: MessageBlock }>;
   publish: (block: MessageBlock, jobId: string, artifactId: string) => Promise<unknown>;
+  /** Largest file the deployment accepts. */
+  maxBytes?: number;
   /** Commits with a video's provider failure, so whatever follows it cannot be lost. */
   onSettled?: (tx: Prisma.TransactionClient, status: "failed") => Promise<void>;
 }) {
@@ -221,7 +223,7 @@ export async function generateMediaFromTool(options: {
     };
     let attached: { artifactId: string; block: MessageBlock };
     try {
-      validateGeneratedMedia(output.output, video ? "video/mp4" : "image/png");
+      validateGeneratedMedia(output.output, video ? "video/mp4" : "image/png", options.maxBytes);
       context.signal.throwIfAborted();
       attached = await options.attach(
         output.output,

@@ -383,15 +383,75 @@ export function liveActivityLine(
   return (tail?.kind === "progress" && tail.activity && tail.text.trim()) || undefined;
 }
 
-export type ToolStep = { label: string; count: number; note?: string };
+export type ToolStep = {
+  label: string;
+  count: number;
+  note?: string;
+  detail?: string;
+  error?: string;
+};
 
-export function appendToolStep(steps: readonly ToolStep[], toolName: string): ToolStep[] {
+/** What one call did and how it ended, kept with its step so a past run can be traced. */
+export type ToolStepOutcome = { detail?: string; error?: string };
+
+/**
+ * Adds a call to the steps. The same tool doing the same thing again is counted on one row; a
+ * call that did something else, or that failed, gets a row of its own.
+ */
+export function appendToolStep(
+  steps: readonly ToolStep[],
+  toolName: string,
+  outcome: ToolStepOutcome = {},
+): ToolStep[] {
   const label = humanizeToolName(toolName);
+  const detail = outcome.detail?.trim() || undefined;
+  const error = outcome.error?.trim() || undefined;
   const last = steps.at(-1);
-  if (last && last.label === label) {
+  if (!error && last && last.label === label && !last.error && last.detail === detail) {
     return [...steps.slice(0, -1), { ...last, count: last.count + 1 }];
   }
-  return [...steps, { label, count: 1 }];
+  return [
+    ...steps,
+    { label, count: 1, ...(detail ? { detail } : {}), ...(error ? { error } : {}) },
+  ];
+}
+
+/**
+ * Marks the newest step of that tool (and, when given, that detail) as failed. A call counted
+ * with others on one row gets a row of its own. Returns the segments as they were when no such
+ * step is there.
+ */
+export function markToolStepFailed(
+  segments: readonly MessageBlock[],
+  toolName: string,
+  detail: string | undefined,
+  error: string,
+): MessageBlock[] {
+  const label = humanizeToolName(toolName);
+  const wanted = detail?.trim() || undefined;
+  for (let index = segments.length - 1; index >= 0; index -= 1) {
+    const block = segments[index];
+    if (block?.kind !== "steps") continue;
+    const at = block.steps.findLastIndex(
+      (step) => step.label === label && !step.error && step.detail === wanted,
+    );
+    if (at < 0) continue;
+    const step = block.steps[at]!;
+    const failed =
+      step.count > 1
+        ? [
+            { ...step, count: step.count - 1 },
+            { label, count: 1, ...(step.detail ? { detail: step.detail } : {}), error },
+          ]
+        : [{ ...step, error }];
+    const next = [...segments];
+    next[index] = {
+      ...block,
+      steps: [...block.steps.slice(0, at), ...failed, ...block.steps.slice(at + 1)],
+    };
+    return next;
+  }
+  return [...segments];
 }
 
 /** Puts a note on the newest step, splitting it off a run of the same step so it stays in order. */
@@ -479,10 +539,11 @@ export function appendTextSegment(segments: readonly MessageBlock[], text: strin
 export function appendToolCallSegment(
   segments: readonly MessageBlock[],
   toolName: string,
+  outcome?: ToolStepOutcome,
 ): MessageBlock[] {
   const last = segments.at(-1);
   const priorSteps = last?.kind === "steps" ? last.steps : [];
-  const steps = appendToolStep(priorSteps, toolName);
+  const steps = appendToolStep(priorSteps, toolName, outcome);
   if (last?.kind === "steps") {
     return [...segments.slice(0, -1), { kind: "steps", steps }];
   }

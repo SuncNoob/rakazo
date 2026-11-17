@@ -92,11 +92,29 @@ describe("sandbox idle", () => {
     scheduleComputerSleep(harness.deps.jobs, harness.computer.id);
     await sleepComputerIfIdle(harness.deps, harness.computer.id);
 
-    expect(harness.jobs.enqueue).not.toHaveBeenCalled();
     expect(harness.computer.state).toBe("running");
-    expect(harness.prisma.computer.findUnique).not.toHaveBeenCalled();
     expect(harness.prisma.computer.updateMany).not.toHaveBeenCalled();
     expect(harness.home.commit).not.toHaveBeenCalled();
+    expect(harness.sandbox.stop).not.toHaveBeenCalled();
+  });
+
+  it("powers off a computer set to sleep when idle even while the server keeps computers on", async () => {
+    vi.stubEnv("SANDBOX_IDLE_MS", "0");
+    const harness = idleHarness();
+    Object.assign(harness.computer, { idleSleep: true });
+
+    await sleepComputerIfIdle(harness.deps, harness.computer.id);
+
+    expect(harness.sandbox.stop).toHaveBeenCalledOnce();
+  });
+
+  it("keeps a computer set to stay on running while the server sleeps idle computers", async () => {
+    const harness = idleHarness();
+    Object.assign(harness.computer, { idleSleep: false });
+
+    await sleepComputerIfIdle(harness.deps, harness.computer.id);
+
+    expect(harness.computer.state).toBe("running");
     expect(harness.sandbox.stop).not.toHaveBeenCalled();
   });
 
@@ -811,7 +829,15 @@ describe("sandbox idle", () => {
       where: {
         providerRef: { not: null },
         kind: { not: "desktop" },
-        OR: [{ state: "running" }, { state: "suspending", updatedAt: { lte: abandonedBefore } }],
+        AND: [
+          {
+            OR: [
+              { state: "running" },
+              { state: "suspending", updatedAt: { lte: abandonedBefore } },
+            ],
+          },
+          { OR: [{ idleSleep: null }, { idleSleep: true }] },
+        ],
       },
       select: { id: true },
     });
@@ -827,10 +853,16 @@ describe("sandbox idle", () => {
     }
     expect(enqueue).toHaveBeenCalledTimes(2);
 
+    // With the server keeping computers on, only those set to sleep when idle are checked.
     vi.stubEnv("SANDBOX_IDLE_MS", "0");
     vi.spyOn(Date, "now").mockReturnValue(now + 60 * 60 * 1000);
     await sweep();
-    expect(findMany).toHaveBeenCalledOnce();
+    expect(findMany).toHaveBeenLastCalledWith({
+      where: expect.objectContaining({
+        AND: [expect.anything(), { idleSleep: true }],
+      }),
+      select: { id: true },
+    });
   });
 
   it("stops a computer whose sandbox is gone instead of retrying the checkpoint", async () => {

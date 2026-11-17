@@ -26,10 +26,7 @@ describe("Wuying official SDK control plane", () => {
       body: { Desktops: [{ DesktopId: "ecd-fake", DesktopStatus: "Running" }] },
     });
     const client = api();
-    await expect(client.desktopStatus("ecd-fake", signal())).rejects.toEqual(
-      new SandboxUnresponsiveError("Wuying DescribeDesktops failed"),
-    );
-    expect(call).not.toHaveBeenCalled();
+    // The read is asked once more, and the second try builds the client again.
     expect(await client.desktopStatus("ecd-fake", signal())).toBe("Running");
     expect(await client.desktopStatus("ecd-fake", signal())).toBe("Running");
     expect(construct).toHaveBeenCalledTimes(2);
@@ -96,6 +93,20 @@ describe("Wuying official SDK control plane", () => {
     const login = vi.spyOn(AppstreamClient.prototype, "callApi").mockResolvedValue({ body: {} });
     await expect(api().authCode("fake-user", signal())).rejects.toThrow("no screen login code");
     expect(login).toHaveBeenCalledOnce();
+  });
+
+  it("asks a read once more after an unexplained failure, but never repeats a start", async () => {
+    const login = vi
+      .spyOn(AppstreamClient.prototype, "callApi")
+      .mockRejectedValueOnce({ code: "ServiceUnavailable" })
+      .mockResolvedValue({ body: { AuthModel: { AuthCode: "fake-once" } } });
+    expect(await api().authCode("fake-user", signal())).toBe("fake-once");
+    expect(login).toHaveBeenCalledTimes(2);
+    const start = vi
+      .spyOn(EcdClient.prototype, "callApi")
+      .mockRejectedValue({ code: "ServiceUnavailable" });
+    await expect(api().startDesktop("ecd-fake", signal())).rejects.toThrow("StartDesktops failed");
+    expect(start).toHaveBeenCalledOnce();
   });
 
   it("honours cancellation before dispatch and while awaiting the bounded SDK call", async () => {

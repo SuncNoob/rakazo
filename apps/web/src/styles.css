@@ -4,6 +4,23 @@
 @source "../../packages/ui-web/src/**/*.{ts,tsx}";
 @source "./src/**/*.{ts,tsx}";
 
+/* Test server only: the home page's display face, a subset of Smiley Sans renamed under its
+   OFL licence. App titles use it in English and Simplified Chinese, the languages it covers. */
+@font-face {
+  font-family: "Rakazo Display";
+  src: url("/fonts/rk-display.woff2") format("woff2");
+  font-display: swap;
+}
+
+@theme {
+  --font-display: var(--font-sans);
+}
+
+:root:lang(en),
+:root:lang(zh-CN) {
+  --font-display: "Rakazo Display", var(--font-sans);
+}
+
 html,
 body,
 #root {

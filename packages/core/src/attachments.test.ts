@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   AttachmentValidationError,
   artifactTypeLabel,
+  attachmentComputerPath,
   attachmentExtensionForMimeType,
+  attachmentScreenUploadName,
   attachmentsForBot,
   blocksToAgentHistoryText,
   decodeAttachmentBase64,
@@ -14,6 +16,14 @@ import {
 } from "./attachments.js";
 
 describe("attachment helpers", () => {
+  it("names a screen-sent attachment after the path its run copies it to", () => {
+    const path = attachmentComputerPath("art1", "application/pdf");
+    expect(attachmentScreenUploadName(path)).toBe("rakazo-attachment-art1.pdf");
+    expect(attachmentScreenUploadName("C:\\home\\attachments\\art1.pdf")).toBe(
+      "rakazo-attachment-art1.pdf",
+    );
+  });
+
   it.each([
     ["xls", "application/vnd.ms-excel"],
     ["xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"],
@@ -50,15 +60,45 @@ describe("attachment helpers", () => {
   ])("normalizes %s without needing an extension", (alias, expected) => {
     expect(inferAttachmentMimeType("clip", alias)).toBe(expected);
   });
-  it("uses M4A's container for an AAC codec report but does not allow raw AAC or FLAC", () => {
+  it("uses M4A's container for an AAC codec report and stores raw AAC or FLAC as generic files", () => {
     expect(inferAttachmentMimeType("clip.m4a", "audio/aac")).toBe("audio/mp4");
     expect(inferAttachmentMimeType("clip.m4a", "audio/x-m4a")).toBe("audio/mp4");
-    expect(inferAttachmentMimeType("clip.aac", "audio/aac")).toBeNull();
-    expect(inferAttachmentMimeType("clip.flac", "audio/flac")).toBeNull();
+    expect(inferAttachmentMimeType("clip.aac", "audio/aac")).toBe("application/octet-stream");
+    expect(inferAttachmentMimeType("clip.flac", "audio/flac")).toBe("application/octet-stream");
     expect(attachmentExtensionForMimeType("audio/flac")).toBe("");
     for (const reportedType of ["__proto__", "constructor", "toString"]) {
-      expect(inferAttachmentMimeType("clip", reportedType)).toBeNull();
+      expect(inferAttachmentMimeType("clip", reportedType)).toBe("application/octet-stream");
     }
+  });
+  it.each([
+    ["report.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
+    ["old.DOC", "application/msword"],
+    ["deck.pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation"],
+    ["logs.tar", "application/x-tar"],
+    ["logs.tgz", "application/gzip"],
+    ["data.7z", "application/x-7z-compressed"],
+    ["clip.mov", "video/quicktime"],
+  ])("recognizes %s by its extension", (name, expected) => {
+    for (const reported of [undefined, "", "application/octet-stream"]) {
+      expect(inferAttachmentMimeType(name, reported)).toBe(expected);
+    }
+  });
+  it("accepts a file of any other format as a generic file that keeps its own extension", () => {
+    for (const [name, reported] of [
+      ["train.py", "text/x-python"],
+      ["model.safetensors", undefined],
+      ["setup.exe", "application/x-msdownload"],
+      ["drawing.svg", "image/svg+xml"],
+      ["Makefile", ""],
+    ] as const) {
+      expect(inferAttachmentMimeType(name, reported)).toBe("application/octet-stream");
+    }
+    expect(() => validateAttachmentMimeType("application/octet-stream")).not.toThrow();
+    expect(attachmentExtensionForMimeType("application/octet-stream")).toBe("");
+    expect(attachmentExtensionForMimeType("application/octet-stream", "train.PY")).toBe(".py");
+    expect(attachmentExtensionForMimeType("application/octet-stream", "Makefile")).toBe("");
+    // A known type keeps its own extension whatever the name says.
+    expect(attachmentExtensionForMimeType("application/pdf", "scan.final")).toBe(".pdf");
   });
   it("enforces configured limits before and after base64 decoding", () => {
     const limit = 1024 * 1024;
@@ -71,11 +111,9 @@ describe("attachment helpers", () => {
     expect(decodeAttachmentBase64(larger, 12 * limit).byteLength).toBe(11 * limit);
     expect(() => decodeAttachmentBase64(larger)).toThrow("10 MiB limit");
   });
-  it("accepts zip archives and rejects unsupported mime types and empty payloads", () => {
+  it("accepts zip archives and rejects types it never stores and empty payloads", () => {
     expect(() => validateAttachmentMimeType("application/zip")).not.toThrow();
-    expect(() => validateAttachmentMimeType("application/octet-stream")).toThrow(
-      AttachmentValidationError,
-    );
+    expect(() => validateAttachmentMimeType("audio/flac")).toThrow(AttachmentValidationError);
     expect(() => decodeAttachmentBase64("")).toThrow(AttachmentValidationError);
     expect(() => decodeAttachmentBase64("aGVsbG8=trailing-junk")).toThrow(
       AttachmentValidationError,

@@ -17,16 +17,17 @@ export const mediaPromptSchema = z.object({ prompt: z.string().trim().min(1).max
 export function validateGeneratedMedia(
   output: GeneratedMedia,
   mimeType: GeneratedMedia["mimeType"],
+  maxBytes = ATTACHMENT_MAX_BYTES,
 ) {
   if (output.mimeType !== mimeType || !output.bytes.byteLength) {
     throw new MediaGenerationError("provider_failure");
   }
-  if (output.bytes.byteLength > ATTACHMENT_MAX_BYTES) {
+  if (output.bytes.byteLength > maxBytes) {
     throw new MediaGenerationError("output_limit");
   }
 }
 
-async function boundedBytes(response: Response, limit: number): Promise<Uint8Array> {
+export async function boundedBytes(response: Response, limit: number): Promise<Uint8Array> {
   if (Number(response.headers.get("content-length")) > limit) {
     await response.body?.cancel();
     throw new MediaGenerationError("output_limit");
@@ -73,6 +74,8 @@ export class FalMediaGenerationProvider implements MediaGenerationProvider {
       baseUrl?: string;
       imageModel?: string;
       videoModel?: string;
+      /** Largest file the deployment accepts; defaults to the standard attachment limit. */
+      maxBytes?: number;
       fetch?: typeof fetch;
       resolveHostname?: ResolveHostname;
     },
@@ -192,7 +195,7 @@ export class FalMediaGenerationProvider implements MediaGenerationProvider {
         fetch: this.options.fetch,
         resolveHostname: this.options.resolveHostname,
         signal: context.signal,
-        maxBytes: ATTACHMENT_MAX_BYTES,
+        maxBytes: this.options.maxBytes ?? ATTACHMENT_MAX_BYTES,
         maxRedirects: 0,
         timeoutMs: 60_000,
       });
@@ -200,7 +203,7 @@ export class FalMediaGenerationProvider implements MediaGenerationProvider {
       if (result.contentType?.split(";")[0]?.trim().toLowerCase() !== mimeType)
         throw new MediaGenerationError("provider_failure");
       const output = { bytes: result.body, mimeType } as GeneratedMedia;
-      validateGeneratedMedia(output, mimeType);
+      validateGeneratedMedia(output, mimeType, this.options.maxBytes);
       return output;
     } catch (error) {
       context.signal.throwIfAborted();

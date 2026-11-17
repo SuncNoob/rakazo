@@ -195,7 +195,12 @@ function lengthRecovery(
   thinkingLevel: ModelThinkingLevel,
   outputCap?: number,
 ): { maxTokens?: number; thinkingLevel?: ModelThinkingLevel } | undefined {
-  if (target.config.maxTokens === undefined) {
+  // An OpenAI-compatible connection always saves a limit, so it is where output starts, not a
+  // ceiling; an endpoint that refuses the raise is held to what it accepts (refusedOutputCeiling).
+  if (
+    target.config.maxTokens === undefined ||
+    target.config.provider === OPENAI_COMPATIBLE_PROVIDER_ID
+  ) {
     const doubled = Math.min(
       target.cardMaxTokens ?? Number.POSITIVE_INFINITY,
       outputCap ?? Number.POSITIVE_INFINITY,
@@ -213,6 +218,24 @@ function lengthRecovery(
     LOWEST_FIRST_THINKING_LEVELS.indexOf(thinkingLevel),
   ).findLast((level) => supported.includes(level));
   return lower ? { thinkingLevel: lower } : undefined;
+}
+
+/**
+ * The output limit to fall back to when an OpenAI-compatible endpoint refuses one raised above
+ * its saved limit: the largest limit its error names below the refused one, else the saved one.
+ */
+export function refusedOutputCeiling(
+  errorMessage: string,
+  savedMaxTokens: number,
+  sentMaxTokens: number,
+): number {
+  if (!/\bmax[_ ]?(?:completion_|output_|new_)?tokens\b|\boutput tokens\b/i.test(errorMessage)) {
+    return savedMaxTokens;
+  }
+  const named = (errorMessage.match(/\d[\d,]*/g) ?? [])
+    .map((digits) => Number(digits.replaceAll(",", "")))
+    .filter((limit) => limit > savedMaxTokens && limit < sentMaxTokens);
+  return named.length ? Math.max(...named) : savedMaxTokens;
 }
 
 function contextImageCount(context: Context): number {
@@ -594,6 +617,34 @@ export function fallbackAwareModelStream(
                   model: target.config.id,
                   requestedMaxTokens: sentMaxTokens,
                   effectiveMaxTokens: affordable,
+                });
+                sizingFailure = event;
+                buffered = [];
+                restart = true;
+                break;
+              }
+              const savedMaxTokens = target.config.maxTokens;
+              if (
+                target.config.provider === OPENAI_COMPATIBLE_PROVIDER_ID &&
+                savedMaxTokens !== undefined &&
+                sentMaxTokens > savedMaxTokens &&
+                !isTransientModelError(event.error) &&
+                Date.now() - startedAt < timeoutMs
+              ) {
+                // The endpoint refused the room a cut reply was given; hold it to what it accepts.
+                const ceiling = refusedOutputCeiling(
+                  event.error.errorMessage ?? "",
+                  savedMaxTokens,
+                  sentMaxTokens,
+                );
+                state.outputCaps ??= new Map();
+                state.outputCaps.set(targetKey, ceiling);
+                getLogger().info("model.output_reservation.reduced", {
+                  runId: state.request.runId,
+                  provider: target.config.provider,
+                  model: target.config.id,
+                  requestedMaxTokens: sentMaxTokens,
+                  effectiveMaxTokens: ceiling,
                 });
                 sizingFailure = event;
                 buffered = [];

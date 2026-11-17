@@ -1,5 +1,6 @@
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import type { ThinkingLevel } from "@rakazo/contracts";
+import { maxTokensFieldForThinking } from "@rakazo/core";
 import {
   Button,
   Input,
@@ -67,7 +68,7 @@ export function ModelStep({ model, fieldId }: { model: OnboardingModel; fieldId:
 
   return (
     <div>
-      <h1 className="text-display font-medium text-foreground">
+      <h1 className="font-display text-display font-medium text-foreground">
         <Trans>Connect a model</Trans>
       </h1>
       <div className="mt-8 block text-body font-medium text-foreground">
@@ -356,6 +357,7 @@ function CompatibleServerFields({ model, fieldId }: { model: OnboardingModel; fi
         reasoning={reasoning}
         onReasoningChange={(value) => {
           setReasoning(value);
+          setMaxTokens(maxTokensFieldForThinking(maxTokens, value));
           if (!value) setThinkingLevel(null);
         }}
         advancedLabel={t`Advanced`}

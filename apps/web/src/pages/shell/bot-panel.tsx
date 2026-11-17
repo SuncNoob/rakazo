@@ -42,6 +42,7 @@ import {
   ToolsGroup,
   VoiceGroup,
 } from "./bot-settings-sections";
+import { CloudComputerPicker } from "./cloud-computer-picker";
 
 const ScratchpadSection = lazyComponent(() =>
   import("../ScratchpadSection").then((module) => module.ScratchpadSection),
@@ -68,6 +69,7 @@ export type BotPanelTab = "computer" | "routines" | "pages" | "settings";
 /** A bot's profile above its Computer, Routines, Pages and Advanced tabs. */
 export function BotSettings({
   bot,
+  onChooseCloudComputer,
   tab = "settings",
   onTabChange,
   computer,
@@ -80,6 +82,8 @@ export function BotSettings({
   onOpenConnections,
 }: {
   bot: Bot;
+  /** Moves the bot to another cloud computer, or back to the default with null. */
+  onChooseCloudComputer?: (cloudComputerId: string | null) => Promise<void>;
   tab?: BotPanelTab;
   onTabChange?: (tab: BotPanelTab) => void;
   computer?: ReactNode;
@@ -544,6 +548,11 @@ export function BotSettings({
         </TabsList>
         <TabsContent value="computer" className="pt-4">
           {computer}
+          {/* Under the screen it changes. A Private Computer is the bot's own machine, never a
+              shared cloud computer. */}
+          {onChooseCloudComputer && bot.computerMode === "team" ? (
+            <CloudComputerPicker bot={bot} onChoose={onChooseCloudComputer} />
+          ) : null}
         </TabsContent>
         <TabsContent value="routines" className="pt-4">
           {routines}

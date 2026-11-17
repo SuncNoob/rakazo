@@ -1,5 +1,6 @@
 import {
   computerScreenSize,
+  computerSleepsWhenIdle,
   computerSupportsTerminal,
   computerSupportsUpdate,
   DISK_WARNING_PERCENT,
@@ -70,6 +71,7 @@ export function toComputerStatus(
     diskUsedBytes?: bigint | null;
     diskFreeBytes?: bigint | null;
     diskDismissedPercent?: number | null;
+    idleSleep?: boolean | null;
     controlUserId?: string | null;
     userId?: string | null;
   } | null,
@@ -121,5 +123,8 @@ export function toComputerStatus(
     canUpdate: computerSupportsUpdate(kind),
     terminalAvailable: computerSupportsTerminal(kind),
     ...(diskFull ? { diskFullPercent: diskPercent } : {}),
+    ...(computer && kind !== "desktop" && kind !== "none"
+      ? { idleSleep: computerSleepsWhenIdle(computer) }
+      : {}),
   };
 }

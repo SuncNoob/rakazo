@@ -2,9 +2,12 @@ import { createStoredPreference } from "./stored-preference";
 
 export const TOOL_ACTIVITY_STORAGE_KEY = "rakazo.showToolActivity";
 
-/** Only a saved "on" shows tool cards. Missing or unreadable storage stays off so chats stay clean. */
+/**
+ * Tool cards show unless this browser saved "off". A finished run's card is one folded line, so a
+ * past reply can be traced without the chat filling with steps.
+ */
 export function normalizeToolActivityEnabled(raw: string | null | undefined): boolean {
-  return raw?.trim().toLowerCase() === "on";
+  return raw?.trim().toLowerCase() !== "off";
 }
 
 export const toolActivityPreference = createStoredPreference({

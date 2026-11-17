@@ -193,6 +193,10 @@ msgstr "{count} ans"
 msgid "{days}d ago"
 msgstr "il y a {days} j"
 
+#: src/components/ToolActivityDisclosure.tsx
+msgid "{failedCount, plural, one {# failed} other {# failed}}"
+msgstr "{failedCount, plural, one {# échec} other {# échecs}}"
+
 #: src/components/markdown-copy.tsx
 msgid "{from}–{to} of {total} rows"
 msgstr "{from}–{to} sur {total} lignes"
@@ -701,7 +705,6 @@ msgstr "Ajoutez un nom de serveur."
 msgid "Add a stdio command."
 msgstr "Ajoutez une commande stdio."
 
-#: src/pages/RoutineEditor.tsx
 #: src/pages/shell/use-routine-editor.ts
 msgid "Add a trigger to run this routine."
 msgstr "Ajoutez un déclencheur pour exécuter cette routine."
@@ -717,6 +720,10 @@ msgstr "Ajoutez une URL de serveur HTTPS."
 #: src/pages/plugins/connector-detail.tsx
 msgid "Add another"
 msgstr "En ajouter un autre"
+
+#: src/components/CloudComputerSettings.tsx
+msgid "Add cloud computer"
+msgstr "Ajouter un ordinateur cloud"
 
 #: src/components/ModelCredits.tsx
 msgid "Add credits"
@@ -813,12 +820,12 @@ msgstr "Complément d'adresse"
 msgid "Adds"
 msgstr "Inclut"
 
+#: src/lib/cron.ts
 #: src/pages/McpServerForm.tsx
 #: src/pages/model-settings/compatible-model-fields.tsx
 #: src/pages/ModelSettingsOverlay.tsx
 #: src/pages/onboarding/model-step.tsx
 #: src/pages/routine-editor/model-settings.tsx
-#: src/pages/RoutineSchedule.tsx
 #: src/pages/shell/bot-panel.tsx
 msgid "Advanced"
 msgstr "Avancé"
@@ -1175,8 +1182,8 @@ msgid "Automated senders"
 msgstr "Expéditeurs automatisés"
 
 #: src/pages/routine-editor/trigger-cards.tsx
-msgid "Available after the routine is saved"
-msgstr "Disponible après l'enregistrement de la routine"
+msgid "Available after saving"
+msgstr ""
 
 #: src/components/ModelCredits.tsx
 msgid "Available credits"
@@ -1590,6 +1597,7 @@ msgstr "Vérification de la configuration des ordinateurs…"
 msgid "Checking connection…"
 msgstr "Vérification de la connexion…"
 
+#: src/components/CloudComputerSettings.tsx
 #: src/components/ComputersUnavailableHint.tsx
 #: src/components/DesktopUpdates.tsx
 #: src/pages/HostComputerPrompt.tsx
@@ -1761,6 +1769,11 @@ msgstr "Fermer les paramètres vocaux"
 #: src/pages/memory-providers/ConnectionModeFields.tsx
 msgid "Cloud"
 msgstr "Cloud"
+
+#: src/components/CloudComputerSettings.tsx
+#: src/pages/shell/cloud-computer-picker.tsx
+msgid "Cloud computer"
+msgstr "Ordinateur cloud"
 
 #: src/components/ConfirmIdentityDialog.tsx
 #: src/components/SecretAskCard.tsx
@@ -2072,6 +2085,7 @@ msgstr "Conversations"
 #: src/components/vault/VaultItemDetail.tsx
 #: src/pages/model-settings/connection-controls.tsx
 #: src/pages/onboarding/model-step.tsx
+#: src/pages/routine-editor/trigger-cards.tsx
 #: src/pages/shell/agent-import.tsx
 #: src/pages/shell/message-hover-actions.tsx
 msgid "Copied"
@@ -2088,6 +2102,10 @@ msgstr "Copier"
 #: src/components/vault/BotEmailAddresses.tsx
 msgid "Copy {address}"
 msgstr "Copier {address}"
+
+#: src/pages/routine-editor/trigger-cards.tsx
+msgid "Copy {label}"
+msgstr ""
 
 #: src/components/markdown-copy.tsx
 msgid "Copy code"
@@ -2154,6 +2172,14 @@ msgstr "Impossible de modifier"
 #: src/pages/AccountSettingsOverlay.tsx
 msgid "Could not change password"
 msgstr "Impossible de changer le mot de passe"
+
+#: src/pages/shell/cloud-computer-picker.tsx
+msgid "Could not change the computer"
+msgstr "Impossible de changer d'ordinateur"
+
+#: src/pages/Shell.tsx
+msgid "Could not change the model"
+msgstr ""
 
 #: src/components/integrations/space-availability.tsx
 msgid "Could not change where this is available"
@@ -2289,6 +2315,10 @@ msgstr "Impossible de supprimer la compétence"
 msgid "Could not delete space"
 msgstr "Impossible de supprimer l'espace"
 
+#: src/components/CloudComputerSettings.tsx
+msgid "Could not delete the cloud computer"
+msgstr "Impossible de supprimer l'ordinateur cloud"
+
 #: src/pages/Artifacts.tsx
 msgid "Could not delete this artifact."
 msgstr "Impossible de supprimer cet artefact."
@@ -2373,6 +2403,7 @@ msgstr "Impossible de charger la facturation"
 msgid "Could not load bots. Reload to try again."
 msgstr "Impossible de charger les bots. Rechargez pour réessayer."
 
+#: src/components/CloudComputerSettings.tsx
 #: src/components/ComputerProviderSettings.tsx
 msgid "Could not load computer settings"
 msgstr "Impossible de charger les paramètres de l'ordinateur"
@@ -2566,6 +2597,8 @@ msgstr "Impossible d'enregistrer"
 msgid "Could not save Auto Review"
 msgstr "Impossible d'enregistrer la révision automatique"
 
+#: src/components/CloudComputerSettings.tsx
+#: src/components/ComputerMaintenanceActions.tsx
 #: src/components/ComputerProviderSettings.tsx
 msgid "Could not save computer settings"
 msgstr "Impossible d'enregistrer les paramètres de l'ordinateur"
@@ -2631,6 +2664,10 @@ msgstr "Impossible d'envoyer cela"
 #: src/components/VaultSettings.tsx
 msgid "Could not show the credential"
 msgstr "Impossible d'afficher l'identifiant"
+
+#: src/pages/shell/use-routine-editor.ts
+msgid "Could not show the webhook key"
+msgstr ""
 
 #: src/components/integrations/plugin-marketplace.tsx
 msgid "Could not sign in"
@@ -2781,8 +2818,8 @@ msgid "Create organization"
 msgstr "Créer une organisation"
 
 #: src/pages/RoutineList.tsx
-msgid "Create Routine"
-msgstr "Créer une routine"
+msgid "Create routine"
+msgstr ""
 
 #: src/components/AskCard.tsx
 #: src/pages/shell/dialogs.tsx
@@ -2901,12 +2938,14 @@ msgstr "jours"
 msgid "Decline"
 msgstr "Refuser"
 
+#: src/components/CloudComputerSettings.tsx
 #: src/components/ComputerProviderSettings.tsx
 #: src/pages/model-settings/compatible-model-fields.tsx
 #: src/pages/model-settings/role-model-picker.tsx
 #: src/pages/ModelRoleSettings.tsx
 #: src/pages/onboarding/model-step.tsx
 #: src/pages/shell/avatar-studio-popover.tsx
+#: src/pages/shell/cloud-computer-picker.tsx
 msgid "Default"
 msgstr "Par défaut"
 
@@ -2915,6 +2954,10 @@ msgstr "Par défaut"
 #: src/pages/shell/bot-settings-sections.tsx
 msgid "Default ({0})"
 msgstr "Par défaut ({0})"
+
+#: src/pages/shell/cloud-computer-picker.tsx
+msgid "Default ({defaultName})"
+msgstr "Par défaut ({defaultName})"
 
 #: src/pages/shell/agent-import-plan.tsx
 msgid "Default from Hermes"
@@ -2929,6 +2972,7 @@ msgid "Default scope"
 msgstr "Portée par défaut"
 
 #: src/components/AccountAccess.tsx
+#: src/components/CloudComputerSettings.tsx
 #: src/components/pages/PagesList.tsx
 #: src/components/PasskeySettings.tsx
 #: src/pages/Artifacts.tsx
@@ -2958,6 +3002,7 @@ msgstr "Supprimer {0}"
 #. placeholder {0}: bot.name
 #. placeholder {0}: deleting.name
 #. placeholder {0}: item.name
+#: src/components/CloudComputerSettings.tsx
 #: src/pages/McpServersOverlay.tsx
 #: src/pages/OrganizationSettingsPanel.tsx
 #: src/pages/shell/dialogs.tsx
@@ -3353,14 +3398,10 @@ msgid "Every bot in this space reads these notes and keeps them up to date."
 msgstr "Tous les bots de cet espace lisent ces notes et les tiennent à jour."
 
 #: src/lib/cron.ts
-#: src/pages/routine-editor/add-trigger-menu.tsx
-#: src/pages/RoutineSchedule.tsx
 msgid "Every day"
 msgstr "Tous les jours"
 
 #: src/lib/cron.ts
-#: src/pages/routine-editor/add-trigger-menu.tsx
-#: src/pages/RoutineSchedule.tsx
 msgid "Every hour"
 msgstr "Toutes les heures"
 
@@ -3376,16 +3417,6 @@ msgstr "Chaque message"
 #: src/lib/cron.ts
 msgid "Every Monday"
 msgstr "Chaque lundi"
-
-#: src/pages/routine-editor/add-trigger-menu.tsx
-#: src/pages/RoutineSchedule.tsx
-msgid "Every month"
-msgstr "Chaque mois"
-
-#: src/pages/routine-editor/add-trigger-menu.tsx
-#: src/pages/RoutineSchedule.tsx
-msgid "Every week"
-msgstr "Chaque semaine"
 
 #: src/components/SharedSpaceRules.tsx
 msgid "Everyone here sees its chats, bots and memory"
@@ -3575,6 +3606,14 @@ msgstr "Aller au message"
 msgid "Forgot password?"
 msgstr "Mot de passe oublié ?"
 
+#: src/lib/model-connection-preflight.ts
+msgid "Found {modelCount} model."
+msgstr ""
+
+#: src/lib/model-connection-preflight.ts
+msgid "Found {modelCount} models."
+msgstr ""
+
 #: src/components/ModelCredits.tsx
 msgid "Free"
 msgstr "Gratuit"
@@ -3704,8 +3743,8 @@ msgid "Hang up, then enter the code on screen."
 msgstr "Raccrochez, puis saisissez le code à l'écran."
 
 #: src/pages/routine-editor/trigger-cards.tsx
-msgid "header"
-msgstr "en-tête"
+msgid "Header"
+msgstr ""
 
 #: src/components/vault/VaultItemDetail.tsx
 msgid "Header \"{header}\""
@@ -3742,6 +3781,10 @@ msgstr "Masqué"
 #: src/components/vault/VaultItemDetail.tsx
 msgid "Hide"
 msgstr "Masquer"
+
+#: src/pages/routine-editor/trigger-cards.tsx
+msgid "Hide key"
+msgstr ""
 
 #: src/components/I18nBootstrap.tsx
 msgid "Hide password"
@@ -3945,8 +3988,7 @@ msgstr "Domaine d'intégration"
 msgid "Integrations"
 msgstr "Intégrations"
 
-#: src/pages/routine-editor/add-trigger-menu.tsx
-#: src/pages/RoutineSchedule.tsx
+#: src/lib/cron.ts
 msgid "Interval"
 msgstr "Intervalle"
 
@@ -4000,6 +4042,10 @@ msgstr "Elle a peut-être été supprimée, ou elle appartient à quelqu'un d'au
 msgid "Its bots and groups are kept and leave the section."
 msgstr "Ses bots et groupes sont conservés et quittent la section."
 
+#: src/components/CloudComputerSettings.tsx
+msgid "Its bots go back to the default computer."
+msgstr "Ses bots reviennent à l'ordinateur par défaut."
+
 #: src/pages/shell/dialogs.tsx
 msgid "Its conversation, files, and routines will be permanently deleted. Bots it created stay in your list."
 msgstr "Sa conversation, ses fichiers et ses routines seront définitivement supprimés. Les bots qu'il a créés restent dans votre liste."
@@ -4037,8 +4083,8 @@ msgid "Keep tool results whole"
 msgstr "Conserver les résultats d'outils en entier"
 
 #: src/pages/routine-editor/trigger-cards.tsx
-msgid "key"
-msgstr "clé"
+msgid "Key options"
+msgstr ""
 
 #: src/pages/shell/keyboard-shortcuts-dialog.tsx
 #: src/pages/shell/use-palette-actions.ts
@@ -4507,6 +4553,11 @@ msgstr "ID du modèle"
 msgid "Model options"
 msgstr "Options du modèle"
 
+#. placeholder {0}: selected?.label ?? ""
+#: src/pages/shell/chat-model-picker.tsx
+msgid "Model: {0}"
+msgstr ""
+
 #: src/pages/ModelSettingsOverlay.tsx
 #: src/pages/settings-nav.ts
 #: src/pages/SpaceSettingOverrides.tsx
@@ -4547,6 +4598,10 @@ msgstr "Crédits mensuels"
 #: src/components/ModelCredits.tsx
 msgid "Monthly credits expire at renewal. Top-ups do not expire."
 msgstr "Les crédits mensuels expirent au renouvellement. Les recharges n'expirent pas."
+
+#: src/lib/cron.ts
+msgid "Monthly on the 1st"
+msgstr ""
 
 #: src/components/SpaceMembersSettings.tsx
 #: src/pages/plugins/plugin-browse.tsx
@@ -4591,10 +4646,7 @@ msgstr "Couper le micro"
 msgid "Muted"
 msgstr "Micro coupé"
 
-#: src/components/ComputerProviderSettings.tsx
-msgid "My computers"
-msgstr "Mes ordinateurs"
-
+#: src/components/CloudComputerSettings.tsx
 #: src/components/CreateOrganizationDialog.tsx
 #: src/components/teach/SkillDraftCard.tsx
 #: src/components/vault/VaultItemEditor.tsx
@@ -4865,6 +4917,10 @@ msgstr "Sans réinitialisation"
 msgid "No results"
 msgstr "Aucun résultat"
 
+#: src/pages/RoutineList.tsx
+msgid "No routines yet"
+msgstr ""
+
 #: src/components/markdown-copy.tsx
 msgid "No rows"
 msgstr "Aucune ligne"
@@ -4873,7 +4929,7 @@ msgstr "Aucune ligne"
 msgid "No runs match these filters."
 msgstr "Aucune exécution ne correspond à ces filtres."
 
-#: src/pages/RoutineRunHistory.tsx
+#: src/pages/ActivityList.tsx
 msgid "No runs yet"
 msgstr "Aucune exécution pour le moment"
 
@@ -4983,6 +5039,7 @@ msgid "Offline"
 msgstr "Hors ligne"
 
 #: src/pages/routine-editor/add-trigger-menu.tsx
+#: src/pages/RoutineSchedule.tsx
 msgid "On a schedule"
 msgstr "Sur planification"
 
@@ -5014,6 +5071,10 @@ msgstr "Ne saisissez qu'un code envoyé par {codeHost}."
 #: src/pages/routine-editor/trigger-cards.tsx
 msgid "Only me"
 msgstr "Moi uniquement"
+
+#: src/pages/shell/use-routine-editor.ts
+msgid "Only the bot's creator can see its webhook key."
+msgstr ""
 
 #: src/pages/shell/use-routine-editor.ts
 msgid "Only the bot's creator can set its webhook key."
@@ -5374,9 +5435,9 @@ msgstr "Plugins"
 msgid "Post \"No changes\" in chat"
 msgstr "Publier « Aucun changement » dans le chat"
 
-#: src/pages/routine-editor/trigger-cards.tsx
-msgid "POST to"
-msgstr "POST vers"
+#: src/components/ComputerMaintenanceActions.tsx
+msgid "Power off when idle"
+msgstr "Éteindre en cas d’inactivité"
 
 #: src/components/bot-templates/bot-template-copy.ts
 msgid "PR reviewer"
@@ -5440,6 +5501,7 @@ msgstr "Saisie protégée"
 msgid "Protocol"
 msgstr "Protocole"
 
+#: src/components/CloudComputerSettings.tsx
 #: src/pages/MemorySettingsOverlay.tsx
 #: src/pages/onboarding/model-step.tsx
 #: src/pages/VoiceSettingsOverlay.tsx
@@ -5727,7 +5789,7 @@ msgstr "Supprimer l'en-tête"
 msgid "Remove message trigger"
 msgstr "Retirer le déclencheur de message"
 
-#: src/pages/RoutineEditor.tsx
+#: src/pages/RoutineSchedule.tsx
 msgid "Remove schedule"
 msgstr "Retirer la planification"
 
@@ -5993,6 +6055,10 @@ msgstr "Exécuter à"
 msgid "Run history"
 msgstr "Historique des exécutions"
 
+#: src/pages/RoutineEditor.tsx
+msgid "Run now"
+msgstr ""
+
 #: src/pages/shell/use-routine-editor.ts
 msgid "Run time must be in the future."
 msgstr "L'horaire d'exécution doit être dans le futur."
@@ -6019,6 +6085,10 @@ msgstr "Exécution en cours…"
 msgid "Runs"
 msgstr "Exécutions"
 
+#: src/pages/shell/cloud-computer-picker.tsx
+msgid "Runs on"
+msgstr "S'exécute sur"
+
 #: src/pages/routine-editor/trigger-cards.tsx
 msgid "Runs when this bot receives a verified message from this provider."
 msgstr "S'exécute lorsque ce bot reçoit un message vérifié de ce fournisseur."
@@ -6039,6 +6109,7 @@ msgstr "Identique au modèle principal"
 msgid "Saturday"
 msgstr "samedi"
 
+#: src/components/CloudComputerSettings.tsx
 #: src/components/ComputerProviderSettings.tsx
 #: src/components/PasskeySettings.tsx
 #: src/components/SecretAskCard.tsx
@@ -6068,6 +6139,7 @@ msgstr "Enregistrer l’espace de travail et installer les logiciels actuels."
 msgid "Save to Vault"
 msgstr "Enregistrer dans le coffre"
 
+#: src/components/CloudComputerSettings.tsx
 #: src/components/ComputerProviderSettings.tsx
 #: src/components/SecretAskCard.tsx
 #: src/components/teach/SkillDraftCard.tsx
@@ -6082,10 +6154,6 @@ msgstr "Enregistré, mais l'actualisation de la liste a échoué"
 #: src/pages/model-settings/use-model-settings.ts
 msgid "Saved."
 msgstr "Enregistré."
-
-#: src/pages/routine-editor/trigger-cards.tsx
-msgid "Saved. Rotate to reveal."
-msgstr "Enregistré. Tournez pour révéler."
 
 #: src/components/ComputerUpdateProgress.tsx
 msgid "Saving your workspace"
@@ -6211,6 +6279,10 @@ msgstr "Recherche : {0}"
 msgid "Searching…"
 msgstr "Recherche en cours…"
 
+#: src/pages/routine-editor/trigger-cards.tsx
+msgid "Secret"
+msgstr ""
+
 #: src/pages/AccountSettingsOverlay.tsx
 msgid "Security"
 msgstr "Sécurité"
@@ -6287,6 +6359,10 @@ msgstr "Envoyé"
 msgid "Serenity endpoint is required."
 msgstr "Le point de terminaison Serenity est obligatoire."
 
+#: src/lib/model-connection-preflight.ts
+msgid "Server found. Enter a model name."
+msgstr ""
+
 #: src/pages/McpServerForm.tsx
 msgid "Server name"
 msgstr "Nom du serveur"
@@ -6356,10 +6432,15 @@ msgstr "Partager"
 msgid "Share “{title}”"
 msgstr "Partager « {title} »"
 
+#: src/components/CloudComputerSettings.tsx
+msgid "Share with everyone"
+msgstr "Partager avec tout le monde"
+
 #: src/components/pages/SharePopover.tsx
 msgid "Share, anyone with the link can view"
 msgstr "Partager, toute personne disposant du lien peut la voir"
 
+#: src/components/CloudComputerSettings.tsx
 #: src/components/pages/PagesList.tsx
 #: src/pages/MemorySettingsOverlay.tsx
 #: src/pages/shell/bot-settings-sections.tsx
@@ -6383,6 +6464,10 @@ msgstr "Tout afficher"
 #: src/pages/shell/sidebar-header.tsx
 msgid "Show bots"
 msgstr "Afficher les bots"
+
+#: src/pages/routine-editor/trigger-cards.tsx
+msgid "Show key"
+msgstr ""
 
 #: src/pages/Artifacts.tsx
 msgid "Show list"
@@ -6584,6 +6669,7 @@ msgid "Space"
 msgstr "Espace"
 
 #: src/pages/shell/bot-panel.tsx
+#: src/pages/shell/composer-model-picker.tsx
 msgid "Space default"
 msgstr "Défaut de l'espace"
 
@@ -6857,10 +6943,6 @@ msgstr "Tester la clé API"
 #: src/pages/McpServersOverlay.tsx
 msgid "Test connection"
 msgstr "Tester la connexion"
-
-#: src/pages/RoutineEditor.tsx
-msgid "Test run"
-msgstr "Exécution de test"
 
 #: src/pages/PluginSubmissionsPanel.tsx
 msgid "Testing"
@@ -7349,11 +7431,6 @@ msgstr "Annuler la mise en attente"
 msgid "Unsnooze {0}"
 msgstr "Annuler la mise en attente de {0}"
 
-#. placeholder {0}: pending.file.name
-#: src/pages/shell/use-composer-actions.ts
-msgid "Unsupported file type: {0}"
-msgstr "Type de fichier non pris en charge : {0}"
-
 #: src/components/DesktopUpdates.tsx
 msgid "Up to date"
 msgstr "À jour"
@@ -7424,6 +7501,10 @@ msgstr "Télécharger"
 #: src/lib/ticket-priority.ts
 msgid "Urgent"
 msgstr "Urgente"
+
+#: src/pages/routine-editor/trigger-cards.tsx
+msgid "URL"
+msgstr ""
 
 #: src/pages/settings-nav.ts
 msgid "Usage"
@@ -7619,8 +7700,6 @@ msgid "week"
 msgstr "semaine"
 
 #: src/lib/cron.ts
-#: src/pages/routine-editor/add-trigger-menu.tsx
-#: src/pages/RoutineSchedule.tsx
 msgid "Weekdays"
 msgstr "Jours ouvrés"
 

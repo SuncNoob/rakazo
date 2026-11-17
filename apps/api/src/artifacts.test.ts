@@ -536,18 +536,20 @@ describe("storeInboundAttachment", () => {
     );
   });
 
-  it("rejects unsupported types and oversize downloads before storage", async () => {
+  it("stores any type as a file and rejects oversize downloads before storage", async () => {
     const { put, store } = setup();
     const fetch = vi.fn(async () => new Uint8Array(9));
-    await expect(
-      store({ name: "a.exe", mimeType: "application/x-msdownload", fetch }),
-    ).rejects.toThrow("Unsupported");
     await expect(store({ name: "a.png", mimeType: "image/png", fetch })).rejects.toThrow("limit");
     expect(put).not.toHaveBeenCalled();
     fetch.mockResolvedValueOnce(new Uint8Array(8));
     await expect(store({ name: "a.png", mimeType: "image/png", fetch })).rejects.toBe(
       reachedStorage,
     );
+    // A format with no known type is stored as a generic file rather than refused.
+    fetch.mockResolvedValueOnce(new Uint8Array(8));
+    await expect(
+      store({ name: "a.exe", mimeType: "application/x-msdownload", fetch }),
+    ).rejects.toBe(reachedStorage);
   });
 
   it("reuses the artifact an earlier delivery of the same file stored", async () => {

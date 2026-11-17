@@ -297,6 +297,12 @@ export async function runModelConnectionPreflight(
   }
 }
 
+/** A custom server's models-list result. */
+export function openAiCompatibleProbeSuccessMessage(modelCount: number): string {
+  if (!modelCount) return t`Server found. Enter a model name.`;
+  return modelCount === 1 ? t`Found ${modelCount} model.` : t`Found ${modelCount} models.`;
+}
+
 /** Catalog models-list result. Custom servers use `openAiCompatibleProbeSuccessMessage`. */
 export function modelPreflightSuccessMessage(modelCount: number): string {
   if (modelCount === 0) {

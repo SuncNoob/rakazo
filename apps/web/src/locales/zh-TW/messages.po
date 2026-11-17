@@ -194,6 +194,10 @@ msgstr "{count} 年"
 msgid "{days}d ago"
 msgstr "{days} 天前"
 
+#: src/components/ToolActivityDisclosure.tsx
+msgid "{failedCount, plural, one {# failed} other {# failed}}"
+msgstr "{failedCount, plural, one {# 步失敗} other {# 步失敗}}"
+
 #: src/components/markdown-copy.tsx
 msgid "{from}–{to} of {total} rows"
 msgstr "第 {from}–{to} 列，共 {total} 列"
@@ -702,7 +706,6 @@ msgstr "請填寫伺服器名稱。"
 msgid "Add a stdio command."
 msgstr "請填寫 stdio 命令。"
 
-#: src/pages/RoutineEditor.tsx
 #: src/pages/shell/use-routine-editor.ts
 msgid "Add a trigger to run this routine."
 msgstr "新增觸發器以執行此例行任務。"
@@ -718,6 +721,10 @@ msgstr "請填寫 HTTPS 伺服器 URL。"
 #: src/pages/plugins/connector-detail.tsx
 msgid "Add another"
 msgstr "再新增一個"
+
+#: src/components/CloudComputerSettings.tsx
+msgid "Add cloud computer"
+msgstr "新增雲端電腦"
 
 #: src/components/ModelCredits.tsx
 msgid "Add credits"
@@ -814,12 +821,12 @@ msgstr "地址第 2 行"
 msgid "Adds"
 msgstr "將新增"
 
+#: src/lib/cron.ts
 #: src/pages/McpServerForm.tsx
 #: src/pages/model-settings/compatible-model-fields.tsx
 #: src/pages/ModelSettingsOverlay.tsx
 #: src/pages/onboarding/model-step.tsx
 #: src/pages/routine-editor/model-settings.tsx
-#: src/pages/RoutineSchedule.tsx
 #: src/pages/shell/bot-panel.tsx
 msgid "Advanced"
 msgstr "進階"
@@ -1176,8 +1183,8 @@ msgid "Automated senders"
 msgstr "自動化傳送者"
 
 #: src/pages/routine-editor/trigger-cards.tsx
-msgid "Available after the routine is saved"
-msgstr "儲存例行任務後可用"
+msgid "Available after saving"
+msgstr "儲存後可用"
 
 #: src/components/ModelCredits.tsx
 msgid "Available credits"
@@ -1591,6 +1598,7 @@ msgstr "正在檢查電腦設定…"
 msgid "Checking connection…"
 msgstr "正在檢查連線…"
 
+#: src/components/CloudComputerSettings.tsx
 #: src/components/ComputersUnavailableHint.tsx
 #: src/components/DesktopUpdates.tsx
 #: src/pages/HostComputerPrompt.tsx
@@ -1762,6 +1770,11 @@ msgstr "關閉語音設定"
 #: src/pages/memory-providers/ConnectionModeFields.tsx
 msgid "Cloud"
 msgstr "雲端"
+
+#: src/components/CloudComputerSettings.tsx
+#: src/pages/shell/cloud-computer-picker.tsx
+msgid "Cloud computer"
+msgstr "雲端電腦"
 
 #: src/components/ConfirmIdentityDialog.tsx
 #: src/components/SecretAskCard.tsx
@@ -2073,6 +2086,7 @@ msgstr "對話"
 #: src/components/vault/VaultItemDetail.tsx
 #: src/pages/model-settings/connection-controls.tsx
 #: src/pages/onboarding/model-step.tsx
+#: src/pages/routine-editor/trigger-cards.tsx
 #: src/pages/shell/agent-import.tsx
 #: src/pages/shell/message-hover-actions.tsx
 msgid "Copied"
@@ -2089,6 +2103,10 @@ msgstr "複製"
 #: src/components/vault/BotEmailAddresses.tsx
 msgid "Copy {address}"
 msgstr "複製 {address}"
+
+#: src/pages/routine-editor/trigger-cards.tsx
+msgid "Copy {label}"
+msgstr "複製{label}"
 
 #: src/components/markdown-copy.tsx
 msgid "Copy code"
@@ -2155,6 +2173,14 @@ msgstr "無法變更"
 #: src/pages/AccountSettingsOverlay.tsx
 msgid "Could not change password"
 msgstr "無法修改密碼"
+
+#: src/pages/shell/cloud-computer-picker.tsx
+msgid "Could not change the computer"
+msgstr "無法更換電腦"
+
+#: src/pages/Shell.tsx
+msgid "Could not change the model"
+msgstr "無法切換模型"
 
 #: src/components/integrations/space-availability.tsx
 msgid "Could not change where this is available"
@@ -2290,6 +2316,10 @@ msgstr "無法刪除技能"
 msgid "Could not delete space"
 msgstr "無法刪除空間"
 
+#: src/components/CloudComputerSettings.tsx
+msgid "Could not delete the cloud computer"
+msgstr "無法刪除雲端電腦"
+
 #: src/pages/Artifacts.tsx
 msgid "Could not delete this artifact."
 msgstr "無法刪除此成品。"
@@ -2374,6 +2404,7 @@ msgstr "無法載入帳務資訊"
 msgid "Could not load bots. Reload to try again."
 msgstr "無法載入機器人，請重新載入後再試。"
 
+#: src/components/CloudComputerSettings.tsx
 #: src/components/ComputerProviderSettings.tsx
 msgid "Could not load computer settings"
 msgstr "無法載入電腦設定"
@@ -2567,6 +2598,8 @@ msgstr "無法儲存"
 msgid "Could not save Auto Review"
 msgstr "無法儲存自動審查"
 
+#: src/components/CloudComputerSettings.tsx
+#: src/components/ComputerMaintenanceActions.tsx
 #: src/components/ComputerProviderSettings.tsx
 msgid "Could not save computer settings"
 msgstr "無法儲存電腦設定"
@@ -2632,6 +2665,10 @@ msgstr "無法傳送"
 #: src/components/VaultSettings.tsx
 msgid "Could not show the credential"
 msgstr "無法顯示憑證"
+
+#: src/pages/shell/use-routine-editor.ts
+msgid "Could not show the webhook key"
+msgstr "無法顯示 Webhook 金鑰"
 
 #: src/components/integrations/plugin-marketplace.tsx
 msgid "Could not sign in"
@@ -2782,8 +2819,8 @@ msgid "Create organization"
 msgstr "建立組織"
 
 #: src/pages/RoutineList.tsx
-msgid "Create Routine"
-msgstr "建立例行任務"
+msgid "Create routine"
+msgstr "建立例行工作"
 
 #: src/components/AskCard.tsx
 #: src/pages/shell/dialogs.tsx
@@ -2902,12 +2939,14 @@ msgstr "天"
 msgid "Decline"
 msgstr "拒絕"
 
+#: src/components/CloudComputerSettings.tsx
 #: src/components/ComputerProviderSettings.tsx
 #: src/pages/model-settings/compatible-model-fields.tsx
 #: src/pages/model-settings/role-model-picker.tsx
 #: src/pages/ModelRoleSettings.tsx
 #: src/pages/onboarding/model-step.tsx
 #: src/pages/shell/avatar-studio-popover.tsx
+#: src/pages/shell/cloud-computer-picker.tsx
 msgid "Default"
 msgstr "預設"
 
@@ -2916,6 +2955,10 @@ msgstr "預設"
 #: src/pages/shell/bot-settings-sections.tsx
 msgid "Default ({0})"
 msgstr "預設（{0}）"
+
+#: src/pages/shell/cloud-computer-picker.tsx
+msgid "Default ({defaultName})"
+msgstr "預設（{defaultName}）"
 
 #: src/pages/shell/agent-import-plan.tsx
 msgid "Default from Hermes"
@@ -2930,6 +2973,7 @@ msgid "Default scope"
 msgstr "預設範圍"
 
 #: src/components/AccountAccess.tsx
+#: src/components/CloudComputerSettings.tsx
 #: src/components/pages/PagesList.tsx
 #: src/components/PasskeySettings.tsx
 #: src/pages/Artifacts.tsx
@@ -2959,6 +3003,7 @@ msgstr "刪除 {0}"
 #. placeholder {0}: bot.name
 #. placeholder {0}: deleting.name
 #. placeholder {0}: item.name
+#: src/components/CloudComputerSettings.tsx
 #: src/pages/McpServersOverlay.tsx
 #: src/pages/OrganizationSettingsPanel.tsx
 #: src/pages/shell/dialogs.tsx
@@ -3354,14 +3399,10 @@ msgid "Every bot in this space reads these notes and keeps them up to date."
 msgstr "此空間中的每個機器人都會讀取並更新這些筆記。"
 
 #: src/lib/cron.ts
-#: src/pages/routine-editor/add-trigger-menu.tsx
-#: src/pages/RoutineSchedule.tsx
 msgid "Every day"
 msgstr "每天"
 
 #: src/lib/cron.ts
-#: src/pages/routine-editor/add-trigger-menu.tsx
-#: src/pages/RoutineSchedule.tsx
 msgid "Every hour"
 msgstr "每小時"
 
@@ -3377,16 +3418,6 @@ msgstr "所有訊息"
 #: src/lib/cron.ts
 msgid "Every Monday"
 msgstr "每週一"
-
-#: src/pages/routine-editor/add-trigger-menu.tsx
-#: src/pages/RoutineSchedule.tsx
-msgid "Every month"
-msgstr "每月"
-
-#: src/pages/routine-editor/add-trigger-menu.tsx
-#: src/pages/RoutineSchedule.tsx
-msgid "Every week"
-msgstr "每週"
 
 #: src/components/SharedSpaceRules.tsx
 msgid "Everyone here sees its chats, bots and memory"
@@ -3576,6 +3607,14 @@ msgstr "移至訊息欄"
 msgid "Forgot password?"
 msgstr "忘記密碼？"
 
+#: src/lib/model-connection-preflight.ts
+msgid "Found {modelCount} model."
+msgstr "找到 {modelCount} 個模型。"
+
+#: src/lib/model-connection-preflight.ts
+msgid "Found {modelCount} models."
+msgstr "找到 {modelCount} 個模型。"
+
 #: src/components/ModelCredits.tsx
 msgid "Free"
 msgstr "免費"
@@ -3705,7 +3744,7 @@ msgid "Hang up, then enter the code on screen."
 msgstr "請結束通話，再輸入螢幕上的驗證碼。"
 
 #: src/pages/routine-editor/trigger-cards.tsx
-msgid "header"
+msgid "Header"
 msgstr "標頭"
 
 #: src/components/vault/VaultItemDetail.tsx
@@ -3743,6 +3782,10 @@ msgstr "隱藏"
 #: src/components/vault/VaultItemDetail.tsx
 msgid "Hide"
 msgstr "隱藏"
+
+#: src/pages/routine-editor/trigger-cards.tsx
+msgid "Hide key"
+msgstr "隱藏金鑰"
 
 #: src/components/I18nBootstrap.tsx
 msgid "Hide password"
@@ -3946,8 +3989,7 @@ msgstr "整合服務網域"
 msgid "Integrations"
 msgstr "整合"
 
-#: src/pages/routine-editor/add-trigger-menu.tsx
-#: src/pages/RoutineSchedule.tsx
+#: src/lib/cron.ts
 msgid "Interval"
 msgstr "間隔"
 
@@ -4001,6 +4043,10 @@ msgstr "它可能已被刪除，或屬於其他人。"
 msgid "Its bots and groups are kept and leave the section."
 msgstr "其中的機器人和群組會保留，並移出該分組。"
 
+#: src/components/CloudComputerSettings.tsx
+msgid "Its bots go back to the default computer."
+msgstr "使用它的 Bot 會回到預設電腦。"
+
 #: src/pages/shell/dialogs.tsx
 msgid "Its conversation, files, and routines will be permanently deleted. Bots it created stay in your list."
 msgstr "它的對話、檔案和例行任務將被永久刪除。它建立的機器人仍留在清單中。"
@@ -4038,8 +4084,8 @@ msgid "Keep tool results whole"
 msgstr "保留完整工具結果"
 
 #: src/pages/routine-editor/trigger-cards.tsx
-msgid "key"
-msgstr "金鑰"
+msgid "Key options"
+msgstr "金鑰選項"
 
 #: src/pages/shell/keyboard-shortcuts-dialog.tsx
 #: src/pages/shell/use-palette-actions.ts
@@ -4508,6 +4554,11 @@ msgstr "模型 ID"
 msgid "Model options"
 msgstr "模型選項"
 
+#. placeholder {0}: selected?.label ?? ""
+#: src/pages/shell/chat-model-picker.tsx
+msgid "Model: {0}"
+msgstr "模型：{0}"
+
 #: src/pages/ModelSettingsOverlay.tsx
 #: src/pages/settings-nav.ts
 #: src/pages/SpaceSettingOverrides.tsx
@@ -4548,6 +4599,10 @@ msgstr "每月額度"
 #: src/components/ModelCredits.tsx
 msgid "Monthly credits expire at renewal. Top-ups do not expire."
 msgstr "每月額度在續訂時到期。單次加值額度不會過期。"
+
+#: src/lib/cron.ts
+msgid "Monthly on the 1st"
+msgstr "每月 1 日"
 
 #: src/components/SpaceMembersSettings.tsx
 #: src/pages/plugins/plugin-browse.tsx
@@ -4592,10 +4647,7 @@ msgstr "靜音"
 msgid "Muted"
 msgstr "已靜音"
 
-#: src/components/ComputerProviderSettings.tsx
-msgid "My computers"
-msgstr "我的電腦"
-
+#: src/components/CloudComputerSettings.tsx
 #: src/components/CreateOrganizationDialog.tsx
 #: src/components/teach/SkillDraftCard.tsx
 #: src/components/vault/VaultItemEditor.tsx
@@ -4866,6 +4918,10 @@ msgstr "不重設"
 msgid "No results"
 msgstr "無結果"
 
+#: src/pages/RoutineList.tsx
+msgid "No routines yet"
+msgstr "還沒有例行工作"
+
 #: src/components/markdown-copy.tsx
 msgid "No rows"
 msgstr "沒有資料列"
@@ -4874,7 +4930,7 @@ msgstr "沒有資料列"
 msgid "No runs match these filters."
 msgstr "沒有符合篩選條件的執行紀錄。"
 
-#: src/pages/RoutineRunHistory.tsx
+#: src/pages/ActivityList.tsx
 msgid "No runs yet"
 msgstr "還沒有執行紀錄"
 
@@ -4984,6 +5040,7 @@ msgid "Offline"
 msgstr "離線"
 
 #: src/pages/routine-editor/add-trigger-menu.tsx
+#: src/pages/RoutineSchedule.tsx
 msgid "On a schedule"
 msgstr "依排程"
 
@@ -5015,6 +5072,10 @@ msgstr "僅輸入 {codeHost} 傳給你的驗證碼。"
 #: src/pages/routine-editor/trigger-cards.tsx
 msgid "Only me"
 msgstr "僅限我"
+
+#: src/pages/shell/use-routine-editor.ts
+msgid "Only the bot's creator can see its webhook key."
+msgstr "只有 Bot 的建立者能看到它的 Webhook 金鑰。"
 
 #: src/pages/shell/use-routine-editor.ts
 msgid "Only the bot's creator can set its webhook key."
@@ -5375,9 +5436,9 @@ msgstr "外掛"
 msgid "Post \"No changes\" in chat"
 msgstr "在聊天室中傳送「沒有變更」"
 
-#: src/pages/routine-editor/trigger-cards.tsx
-msgid "POST to"
-msgstr "POST 到"
+#: src/components/ComputerMaintenanceActions.tsx
+msgid "Power off when idle"
+msgstr "閒置時自動關機"
 
 #: src/components/bot-templates/bot-template-copy.ts
 msgid "PR reviewer"
@@ -5441,6 +5502,7 @@ msgstr "受保護的輸入"
 msgid "Protocol"
 msgstr "通訊協定"
 
+#: src/components/CloudComputerSettings.tsx
 #: src/pages/MemorySettingsOverlay.tsx
 #: src/pages/onboarding/model-step.tsx
 #: src/pages/VoiceSettingsOverlay.tsx
@@ -5728,7 +5790,7 @@ msgstr "移除標頭"
 msgid "Remove message trigger"
 msgstr "移除訊息觸發條件"
 
-#: src/pages/RoutineEditor.tsx
+#: src/pages/RoutineSchedule.tsx
 msgid "Remove schedule"
 msgstr "移除排程"
 
@@ -5994,6 +6056,10 @@ msgstr "執行時間"
 msgid "Run history"
 msgstr "執行紀錄"
 
+#: src/pages/RoutineEditor.tsx
+msgid "Run now"
+msgstr "立即執行"
+
 #: src/pages/shell/use-routine-editor.ts
 msgid "Run time must be in the future."
 msgstr "執行時間必須是將來的時間。"
@@ -6020,6 +6086,10 @@ msgstr "正在執行…"
 msgid "Runs"
 msgstr "執行"
 
+#: src/pages/shell/cloud-computer-picker.tsx
+msgid "Runs on"
+msgstr "執行於"
+
 #: src/pages/routine-editor/trigger-cards.tsx
 msgid "Runs when this bot receives a verified message from this provider."
 msgstr "當此機器人收到來自這個供應商且通過驗證的訊息時執行。"
@@ -6040,6 +6110,7 @@ msgstr "與主模型相同"
 msgid "Saturday"
 msgstr "週六"
 
+#: src/components/CloudComputerSettings.tsx
 #: src/components/ComputerProviderSettings.tsx
 #: src/components/PasskeySettings.tsx
 #: src/components/SecretAskCard.tsx
@@ -6069,6 +6140,7 @@ msgstr "儲存工作空間並安裝最新軟體。"
 msgid "Save to Vault"
 msgstr "儲存到保管庫"
 
+#: src/components/CloudComputerSettings.tsx
 #: src/components/ComputerProviderSettings.tsx
 #: src/components/SecretAskCard.tsx
 #: src/components/teach/SkillDraftCard.tsx
@@ -6083,10 +6155,6 @@ msgstr "已儲存，但清單重新整理失敗"
 #: src/pages/model-settings/use-model-settings.ts
 msgid "Saved."
 msgstr "已儲存。"
-
-#: src/pages/routine-editor/trigger-cards.tsx
-msgid "Saved. Rotate to reveal."
-msgstr "已儲存。輪換後可檢視。"
 
 #: src/components/ComputerUpdateProgress.tsx
 msgid "Saving your workspace"
@@ -6212,6 +6280,10 @@ msgstr "搜尋：{0}"
 msgid "Searching…"
 msgstr "正在搜尋…"
 
+#: src/pages/routine-editor/trigger-cards.tsx
+msgid "Secret"
+msgstr "金鑰"
+
 #: src/pages/AccountSettingsOverlay.tsx
 msgid "Security"
 msgstr "安全"
@@ -6288,6 +6360,10 @@ msgstr "已傳送"
 msgid "Serenity endpoint is required."
 msgstr "請填寫 Serenity 端點。"
 
+#: src/lib/model-connection-preflight.ts
+msgid "Server found. Enter a model name."
+msgstr "已找到伺服器。請輸入模型名稱。"
+
 #: src/pages/McpServerForm.tsx
 msgid "Server name"
 msgstr "伺服器名稱"
@@ -6357,10 +6433,15 @@ msgstr "分享"
 msgid "Share “{title}”"
 msgstr "分享「{title}」"
 
+#: src/components/CloudComputerSettings.tsx
+msgid "Share with everyone"
+msgstr "與所有人共享"
+
 #: src/components/pages/SharePopover.tsx
 msgid "Share, anyone with the link can view"
 msgstr "共用，任何擁有連結的人都能檢視"
 
+#: src/components/CloudComputerSettings.tsx
 #: src/components/pages/PagesList.tsx
 #: src/pages/MemorySettingsOverlay.tsx
 #: src/pages/shell/bot-settings-sections.tsx
@@ -6384,6 +6465,10 @@ msgstr "顯示全部"
 #: src/pages/shell/sidebar-header.tsx
 msgid "Show bots"
 msgstr "顯示機器人"
+
+#: src/pages/routine-editor/trigger-cards.tsx
+msgid "Show key"
+msgstr "顯示金鑰"
 
 #: src/pages/Artifacts.tsx
 msgid "Show list"
@@ -6585,6 +6670,7 @@ msgid "Space"
 msgstr "空間"
 
 #: src/pages/shell/bot-panel.tsx
+#: src/pages/shell/composer-model-picker.tsx
 msgid "Space default"
 msgstr "空間預設"
 
@@ -6858,10 +6944,6 @@ msgstr "測試 API 金鑰"
 #: src/pages/McpServersOverlay.tsx
 msgid "Test connection"
 msgstr "測試連線"
-
-#: src/pages/RoutineEditor.tsx
-msgid "Test run"
-msgstr "測試執行"
 
 #: src/pages/PluginSubmissionsPanel.tsx
 msgid "Testing"
@@ -7350,11 +7432,6 @@ msgstr "取消延後"
 msgid "Unsnooze {0}"
 msgstr "取消延後 {0}"
 
-#. placeholder {0}: pending.file.name
-#: src/pages/shell/use-composer-actions.ts
-msgid "Unsupported file type: {0}"
-msgstr "不支援的檔案類型：{0}"
-
 #: src/components/DesktopUpdates.tsx
 msgid "Up to date"
 msgstr "已是最新"
@@ -7425,6 +7502,10 @@ msgstr "上傳"
 #: src/lib/ticket-priority.ts
 msgid "Urgent"
 msgstr "緊急"
+
+#: src/pages/routine-editor/trigger-cards.tsx
+msgid "URL"
+msgstr "URL"
 
 #: src/pages/settings-nav.ts
 msgid "Usage"
@@ -7620,8 +7701,6 @@ msgid "week"
 msgstr "週"
 
 #: src/lib/cron.ts
-#: src/pages/routine-editor/add-trigger-menu.tsx
-#: src/pages/RoutineSchedule.tsx
 msgid "Weekdays"
 msgstr "工作日"
 

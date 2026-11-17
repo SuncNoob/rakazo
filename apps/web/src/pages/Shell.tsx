@@ -74,6 +74,7 @@ import { ChatFindBar } from "./shell/chat-find-bar";
 import { ChatHeader } from "./shell/chat-header";
 import { FALLBACK_BOT_COLOR } from "./shell/chat-shared";
 import { Composer } from "./shell/composer";
+import { ComposerModelPicker } from "./shell/composer-model-picker";
 import { ComputerOverlay } from "./shell/computer-overlay";
 import { ComputerPanel } from "./shell/computer-panel";
 import type { CreateBotDialogInput } from "./shell/create-bot-dialog";
@@ -1145,6 +1146,30 @@ function SpaceShell() {
               key={inGroup ? `group:${groupId}` : `bot:${active?.id}`}
               draftKey={inGroup ? `group:${groupId}` : `bot:${active?.id}`}
               enterToSend={enterToSend}
+              modelPicker={
+                active && !inGroup ? (
+                  <ComposerModelPicker
+                    bot={active}
+                    onChange={async (model) => {
+                      try {
+                        // A new model starts on its own default thinking level.
+                        const updated = await rpc.bots.update({
+                          botId: active.id,
+                          ...model,
+                          thinkingLevel: null,
+                        });
+                        setBots((current) =>
+                          current.map((bot) => (bot.id === updated.id ? updated : bot)),
+                        );
+                      } catch (error) {
+                        composer.setSendError(
+                          error instanceof Error ? error.message : t`Could not change the model`,
+                        );
+                      }
+                    }}
+                  />
+                ) : null
+              }
               sendColors={userBubble}
               activeName={inGroup ? (activeGroup?.name ?? activeSnapshot?.groupName) : active?.name}
               running={composerRunning}

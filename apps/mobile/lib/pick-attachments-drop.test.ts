@@ -77,12 +77,13 @@ describe("dropped file attachments", () => {
     ]);
   });
 
-  it("rejects an unsupported file without reading it", async () => {
+  it("accepts a file of any format as a generic file", async () => {
     const result = await readDroppedFiles([dropped("notes.xyz", 1024)]);
 
-    expect(result.attachments).toEqual([]);
-    expect(result.skipped).toEqual([{ name: "notes.xyz", reason: "unsupported type" }]);
-    expect(state.base64).not.toHaveBeenCalled();
+    expect(result.attachments.map((a) => [a.name, a.mimeType])).toEqual([
+      ["notes.xyz", "application/octet-stream"],
+    ]);
+    expect(result.skipped).toEqual([]);
   });
 
   it("reports uncopied oversized files with the normal size reason without reading", async () => {

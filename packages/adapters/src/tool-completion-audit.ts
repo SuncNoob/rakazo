@@ -29,6 +29,41 @@ export function toolCompletionFromResult(
   return { ...base, result, paused };
 }
 
+/** How long a failure line kept with a step may be. */
+const FAILURE_LINE_LIMIT = 200;
+
+/**
+ * Why a call failed, as one line safe to keep with its step; undefined when it did not fail.
+ * A command that ran and exited non-zero counts: its exit code and the first thing it said.
+ */
+export function toolFailureLine(
+  completion: AgentToolCompletion,
+  secrets: string[] = [],
+): string | undefined {
+  if (completion.paused) return undefined;
+  const firstLine = (text: string) =>
+    text
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .find(Boolean) ?? "";
+  const error =
+    completion.error === undefined ? toolResultError(completion.result) : completion.error;
+  if (error !== undefined) {
+    return (firstLine(sanitizeConnectorError(error, secrets)) || "failed").slice(
+      0,
+      FAILURE_LINE_LIMIT,
+    );
+  }
+  const result = completion.result as { details?: unknown } | null | undefined;
+  const command = (result?.details ?? result) as { code?: unknown; stderr?: unknown } | null;
+  if (typeof command?.code !== "number" || command.code === 0) return undefined;
+  const said = typeof command.stderr === "string" ? firstLine(command.stderr) : "";
+  return redactSecrets(
+    said ? `exit code ${command.code}: ${said}` : `exit code ${command.code}`,
+    secrets,
+  ).slice(0, FAILURE_LINE_LIMIT);
+}
+
 export function toolCompletionAuditPayload(
   completion: AgentToolCompletion,
   secrets: string[] = [],

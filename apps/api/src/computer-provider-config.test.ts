@@ -6,6 +6,12 @@ import {
   effectiveSandboxProvider,
   getAccountComputerSettings,
   getComputerProviderSettings,
+  listAccountCloudComputers,
+  listCloudComputerChoices,
+  removeCloudComputer,
+  resolveCloudComputerChoice,
+  saveCloudComputer,
+  saveSharedCloudComputer,
   updateAccountComputerSettings,
   updateComputerProviderSettings,
 } from "./computer-provider-config.js";
@@ -62,7 +68,7 @@ function makeDeps(options: { admin?: boolean; computerSettingsEnabled?: boolean 
   const deps = {
     prisma: prisma as unknown as PrismaClient,
     secrets: {
-      put: vi.fn(async (plaintext: string) => {
+      put: vi.fn(async (plaintext: string, _context?: unknown, _put?: { recordId?: string }) => {
         const id = `secret-${++nextSecret}`;
         state.secrets.set(id, plaintext);
         return { id, ref: id, ciphertext: id };
@@ -224,43 +230,150 @@ describe("computer provider settings", () => {
   });
 });
 
-type SecretRow = { id: string; userId: string; spaceId: string | null; kind: string };
+type SecretRow = {
+  id: string;
+  userId: string;
+  spaceId: string | null;
+  kind: string;
+  ciphertext: string;
+  createdAt: Date;
+};
+type Where = Record<string, unknown>;
 
-/** An in-memory secret table that filters the way the account settings query it. */
-function makeAccountDeps(sandboxProvider = "docker") {
-  const { deps, state } = makeDeps({ admin: false });
+/** Matches a row the way the config's Prisma filters do: equality, `not`, `in` and `OR`. */
+function matches(row: Record<string, unknown>, where: Where = {}): boolean {
+  return Object.entries(where).every(([key, value]) => {
+    if (key === "OR") return (value as Where[]).some((branch) => matches(row, branch));
+    if (value && typeof value === "object" && "not" in value) return row[key] !== value.not;
+    if (value && typeof value === "object" && "in" in value)
+      return (value.in as unknown[]).includes(row[key]);
+    return row[key] === value;
+  });
+}
+
+/** In-memory secrets, bots and computers that filter the way the account settings query them. */
+function makeAccountDeps(sandboxProvider = "docker", options: { admin?: boolean } = {}) {
+  const { deps, state } = makeDeps({ admin: options.admin ?? false });
   const rows: SecretRow[] = [];
-  const matches = (row: SecretRow, where: Record<string, unknown>) =>
-    Object.entries(where).every(([key, value]) =>
-      value && typeof value === "object" && "not" in value
-        ? row[key as keyof SecretRow] !== value.not
-        : value && typeof value === "object" && "in" in value
-          ? (value.in as unknown[]).includes(row[key as keyof SecretRow])
-          : row[key as keyof SecretRow] === value,
-    );
+  const bots: {
+    id: string;
+    cloudComputerId: string | null;
+    spaceId?: string;
+    computerId?: string;
+  }[] = [];
+  const computers: {
+    id: string;
+    cloudComputerId: string | null;
+    state: string;
+    scope?: string;
+    scopeKey?: string;
+    homeKey?: string;
+    userId?: string;
+    kind?: string;
+  }[] = [];
+  /** The owner of the space every bot here is in; without one a Team Computer is its bot's person's. */
+  const space: { ownerId?: string } = {};
+  const updateMany =
+    <T extends Record<string, unknown>>(table: T[]) =>
+    async ({ where, data }: { where: Where; data: Partial<T> }) => {
+      const hit = table.filter((row) => matches(row, where));
+      for (const row of hit) Object.assign(row, data);
+      return { count: hit.length };
+    };
+  // Rows are kept in the order they were saved, which is the order every query asks for.
   const secret = {
-    findFirst: vi.fn(async ({ where }: { where: Record<string, unknown> }) => {
-      const row = rows.findLast((candidate) => matches(candidate, where));
-      return row ? { id: row.id, ciphertext: row.id } : null;
-    }),
-    findMany: vi.fn(async ({ where }: { where: Record<string, unknown> }) =>
-      rows
-        .filter((candidate) => matches(candidate, where))
-        .map((row) => ({ id: row.id, ciphertext: row.id })),
+    findUnique: vi.fn(
+      async ({ where }: { where: { id: string } }) =>
+        rows.find((row) => row.id === where.id) ?? null,
     ),
-    create: vi.fn(async ({ data }: { data: SecretRow }) => {
-      rows.push({ id: data.id, userId: data.userId, spaceId: data.spaceId, kind: data.kind });
-      return data;
+    findFirst: vi.fn(
+      async ({ where }: { where: Where }) =>
+        rows.find((candidate) => matches(candidate, where)) ?? null,
+    ),
+    findMany: vi.fn(async ({ where }: { where: Where }) =>
+      rows.filter((candidate) => matches(candidate, where)),
+    ),
+    count: vi.fn(
+      async ({ where }: { where: Where }) =>
+        rows.filter((candidate) => matches(candidate, where)).length,
+    ),
+    create: vi.fn(async ({ data }: { data: Omit<SecretRow, "createdAt"> }) => {
+      const row = { ...data, createdAt: new Date(rows.length) };
+      rows.push(row);
+      return row;
     }),
-    deleteMany: vi.fn(async ({ where }: { where: Record<string, unknown> }) => {
+    update: vi.fn(async ({ where, data }: { where: { id: string }; data: Partial<SecretRow> }) =>
+      Object.assign(rows.find((row) => row.id === where.id) as SecretRow, data),
+    ),
+    deleteMany: vi.fn(async ({ where }: { where: Where }) => {
       const before = rows.length;
       rows.splice(0, rows.length, ...rows.filter((row) => !matches(row, where)));
       return { count: before - rows.length };
     }),
   };
-  Object.assign(deps.prisma, { secret });
+  const prisma = deps.prisma as unknown as Record<string, unknown>;
+  Object.assign(prisma, {
+    secret,
+    bot: {
+      updateMany: vi.fn(updateMany(bots)),
+      findMany: vi.fn(async ({ where }: { where: Where }) =>
+        bots
+          .filter((row) => matches(row, where))
+          .map((row) => ({
+            ...row,
+            computer: computers.find((computer) => computer.id === row.computerId) ?? null,
+          })),
+      ),
+      update: vi.fn(async ({ where, data }: { where: { id: string }; data: object }) =>
+        Object.assign(bots.find((row) => row.id === where.id) as object, data),
+      ),
+    },
+    spaceMember: {
+      findFirst: vi.fn(async () => (space.ownerId ? { userId: space.ownerId } : null)),
+    },
+    computer: {
+      findUnique: vi.fn(
+        async ({ where }: { where: Where }) => computers.find((row) => matches(row, where)) ?? null,
+      ),
+      upsert: vi.fn(async ({ where, create }: { where: { scopeKey: string }; create: object }) => {
+        const found = computers.find((row) => row.scopeKey === where.scopeKey);
+        if (found) return found;
+        const made = {
+          id: `computer-${computers.length + 1}`,
+          cloudComputerId: null,
+          state: "stopped",
+          ...create,
+        };
+        computers.push(made);
+        return made;
+      }),
+      updateMany: vi.fn(updateMany(computers)),
+      count: vi.fn(
+        async ({ where }: { where: Where }) =>
+          computers.filter((row) => matches(row, where)).length,
+      ),
+    },
+    user: {
+      findUnique: vi.fn(async ({ where }: { where: { id: string } }) => ({
+        email: where.id === "user-1" ? "admin@example.com" : "other@example.com",
+        emailVerified: true,
+      })),
+    },
+  });
+  // A fresh ciphertext on every save, kept under the record it belongs to, like the real store.
+  let version = 0;
+  deps.secrets.put.mockImplementation(
+    async (plaintext: string, _context: unknown, put?: { recordId?: string }) => {
+      const ciphertext = `cipher-${++version}`;
+      state.secrets.set(ciphertext, plaintext);
+      return { id: put?.recordId ?? `secret-${version}`, ref: ciphertext, ciphertext };
+    },
+  );
   deps.env.sandboxProvider = sandboxProvider;
-  return { deps, state, rows };
+  /** The decrypted payload of a saved row. */
+  const saved = (id: string) =>
+    JSON.parse(state.secrets.get(rows.find((row) => row.id === id)?.ciphertext ?? "") ?? "null");
+  return { deps, state, rows, bots, computers, space, saved };
 }
 
 describe("an account's own computer", () => {
@@ -300,15 +413,15 @@ describe("an account's own computer", () => {
     });
     expect(JSON.stringify(saved)).not.toContain("test-secret");
     // Account-level, so it outlives any one space and no teammate can read it.
-    expect(rows).toEqual([
+    expect(rows).toMatchObject([
       { id: "secret-1", userId: "user-1", spaceId: null, kind: "computer-provider" },
     ]);
     expect(await getAccountComputerSettings(deps, actor)).toEqual(saved);
     expect((await getAccountComputerSettings(deps, other)).provider).toBe("default");
   });
 
-  it("replaces the saved desktop, keeping blank secrets", async () => {
-    const { deps, state, rows } = makeAccountDeps();
+  it("changes the saved desktop in place, keeping blank secrets", async () => {
+    const { deps, rows, saved } = makeAccountDeps();
     await updateAccountComputerSettings(deps, actor, {
       provider: "desktop",
       values: testDesktop,
@@ -317,9 +430,10 @@ describe("an account's own computer", () => {
       provider: "desktop",
       values: { ...testDesktop, desktopId: "ecd-other", accessKeySecret: "", mcpToken: "" },
     });
-    expect(rows.map((row) => row.id)).toEqual(["secret-2"]);
-    expect(deps.secrets.delete).toHaveBeenCalledWith("secret-1", "secret-1");
-    expect(JSON.parse(state.secrets.get("secret-2") ?? "").values).toMatchObject({
+    // Same id, so bots that chose it stay on it; the old ciphertext is removed from the store.
+    expect(rows.map((row) => row.id)).toEqual(["secret-1"]);
+    expect(deps.secrets.delete).toHaveBeenCalledWith("cipher-1", "secret-1");
+    expect(saved("secret-1").values).toMatchObject({
       desktopId: "ecd-other",
       accessKeySecret: "test-secret",
       mcpToken: "test-token",
@@ -342,8 +456,8 @@ describe("an account's own computer", () => {
     });
     expect(back).toMatchObject({ provider: "default", defaultProvider: "docker", values: {} });
     expect(rows.map((row) => row.userId)).toEqual(["user-2"]);
-    expect(deps.secrets.delete).toHaveBeenCalledWith("secret-1", "secret-1");
-    expect(deps.secrets.delete).not.toHaveBeenCalledWith("secret-2", "secret-2");
+    expect(deps.secrets.delete).toHaveBeenCalledWith("cipher-1", "secret-1");
+    expect(deps.secrets.delete).not.toHaveBeenCalledWith("cipher-2", "secret-2");
   });
 
   it("refuses unreachable desktops and deployments that never route by Settings", async () => {
@@ -377,7 +491,7 @@ describe("an account's own computer", () => {
       updateAccountComputerSettings(deps, actor, { provider: "desktop", values: testDesktop }),
     ).rejects.toThrow("database unavailable");
     expect(rows).toEqual([]);
-    expect(deps.secrets.delete).toHaveBeenCalledWith("secret-1", "secret-1");
+    expect(deps.secrets.delete).toHaveBeenCalledWith("cipher-1", "secret-1");
   });
 
   it("lets an account remove its saved desktop after the deployment stops offering one", async () => {
@@ -387,6 +501,246 @@ describe("an account's own computer", () => {
     expect((await getAccountComputerSettings(deps, actor)).providers.length).toBeGreaterThan(0);
     await updateAccountComputerSettings(deps, actor, { provider: "default", values: {} });
     expect(rows).toEqual([]);
+  });
+});
+
+describe("cloud computers", () => {
+  const other = { userId: "user-2", spaceId: "space-1", email: "other@example.com" } as never;
+  const windows = { name: "Windows", provider: "desktop", values: testDesktop };
+  const ubuntu = {
+    name: "Ubuntu",
+    provider: "desktop",
+    values: { ...testDesktop, desktopId: "ecd-ubuntu" },
+  };
+
+  it("lists shared computers for everyone and an account's own only for itself", async () => {
+    const { deps } = makeAccountDeps("docker", { admin: true });
+    await saveCloudComputer(deps, actor, { ...windows, shared: true });
+    await saveCloudComputer(deps, actor, { ...ubuntu, shared: true });
+    await saveCloudComputer(deps, other, { ...windows, name: "Mine" });
+
+    const mine = await listAccountCloudComputers(deps, other);
+    // The deployment's own computers come first: everyone's bots can run there, no one edits them here.
+    expect(
+      mine.computers.map((c) => [c.id === "deployment", c.name, c.shared, c.editable]),
+    ).toEqual([
+      [true, "", true, false],
+      [false, "Windows", true, false],
+      [false, "Ubuntu", true, false],
+      [false, "Mine", false, true],
+    ]);
+    // An account that cannot change a shared computer never sees its fields.
+    expect(mine.computers[1]).toMatchObject({ values: {}, savedSecrets: {} });
+    expect(mine.computers[3]).toMatchObject({
+      values: { desktopId: "ecd-test" },
+      savedSecrets: { accessKeySecret: true },
+    });
+    expect(JSON.stringify(mine)).not.toContain("test-secret");
+    expect(mine).toMatchObject({ canShare: false, available: true });
+    expect(mine.providers.length).toBeGreaterThan(0);
+
+    const admin = await listAccountCloudComputers(deps, actor);
+    expect(admin.computers.map((c) => [c.name, c.editable])).toEqual([
+      ["", false],
+      ["Windows", true],
+      ["Ubuntu", true],
+    ]);
+    expect(admin.canShare).toBe(true);
+  });
+
+  it("runs bots that chose none on the account's first computer, else the deployment's", async () => {
+    const { deps } = makeAccountDeps("docker", { admin: true });
+    await saveCloudComputer(deps, actor, { ...windows, shared: true });
+    // A shared computer does not move anyone's bots onto it.
+    expect((await listAccountCloudComputers(deps, other)).defaultId).toBe("deployment");
+    const first = await saveCloudComputer(deps, other, { ...windows, name: "First" });
+    const firstId = first.computers.find((c) => !c.shared)?.id;
+    expect(first.defaultId).toBe(firstId);
+    // A second one of its own does not take over.
+    expect((await saveCloudComputer(deps, other, { ...ubuntu, name: "Second" })).defaultId).toBe(
+      firstId,
+    );
+  });
+
+  it("keeps shared computers to admins and each account's own to itself", async () => {
+    const { deps, rows } = makeAccountDeps("docker", { admin: true });
+    await expect(saveCloudComputer(deps, other, { ...windows, shared: true })).rejects.toThrow(
+      "Admins only",
+    );
+    const shared = await saveCloudComputer(deps, actor, { ...windows, shared: true });
+    const sharedId = shared.computers.find((c) => c.editable)?.id as string;
+    await expect(saveCloudComputer(deps, other, { id: sharedId, ...windows })).rejects.toThrow(
+      "Admins only",
+    );
+    await expect(removeCloudComputer(deps, other, sharedId)).rejects.toThrow("Admins only");
+    const mine = await saveCloudComputer(deps, other, { ...windows, name: "Mine" });
+    const mineId = mine.computers.find((c) => !c.shared)?.id as string;
+    // Not even an admin can change, remove or choose another account's computer.
+    await expect(saveCloudComputer(deps, actor, { id: mineId, ...windows })).rejects.toThrow(
+      "Cloud computer not found",
+    );
+    await expect(removeCloudComputer(deps, actor, mineId)).rejects.toThrow(
+      "Cloud computer not found",
+    );
+    // The deployment's own computers are no one's to change either.
+    await expect(saveCloudComputer(deps, actor, { id: "deployment", ...windows })).rejects.toThrow(
+      "Cloud computer not found",
+    );
+    await expect(removeCloudComputer(deps, actor, "deployment")).rejects.toThrow(
+      "Cloud computer not found",
+    );
+    expect(rows).toHaveLength(2);
+  });
+
+  it("lets a bot choose what its space's Team Computer can run on", async () => {
+    const { deps, space } = makeAccountDeps("docker", { admin: true });
+    const shared = await saveCloudComputer(deps, actor, { ...windows, shared: true });
+    const sharedId = shared.computers.find((c) => c.editable)?.id as string;
+    // With no computer of its own an account's default is the deployment's, so only the
+    // shared one is left to choose.
+    expect(await listCloudComputerChoices(deps, other)).toEqual({
+      defaultName: "",
+      computers: [{ id: sharedId, name: "Windows" }],
+    });
+    // Asking for the default saves no choice: it is never a Team Computer of its own.
+    await expect(
+      resolveCloudComputerChoice(deps, other, "user-2", "deployment"),
+    ).resolves.toBeNull();
+    await expect(resolveCloudComputerChoice(deps, other, "user-2", sharedId)).resolves.toBe(
+      sharedId,
+    );
+
+    const first = await saveCloudComputer(deps, other, { ...windows, name: "First" });
+    const firstId = first.computers.find((c) => !c.shared)?.id as string;
+    const second = await saveCloudComputer(deps, other, { ...ubuntu, name: "Second" });
+    const secondId = second.computers.find((c) => c.name === "Second")?.id as string;
+    // Its first computer becomes the default, and the deployment's becomes a choice.
+    expect(await listCloudComputerChoices(deps, other)).toEqual({
+      defaultName: "First",
+      computers: [
+        { id: "deployment", name: "" },
+        { id: sharedId, name: "Windows" },
+        { id: secondId, name: "Second" },
+      ],
+    });
+    await expect(resolveCloudComputerChoice(deps, other, "user-2", firstId)).resolves.toBeNull();
+    await expect(resolveCloudComputerChoice(deps, other, "user-2", "deployment")).resolves.toBe(
+      "deployment",
+    );
+    await expect(resolveCloudComputerChoice(deps, other, "user-2", secondId)).resolves.toBe(
+      secondId,
+    );
+
+    // Another account's bots cannot run on it, not even an admin's.
+    expect((await listCloudComputerChoices(deps, actor)).computers).toEqual([
+      { id: sharedId, name: "Windows" },
+    ]);
+    await expect(resolveCloudComputerChoice(deps, actor, "user-1", secondId)).rejects.toThrow(
+      "Cloud computer not found",
+    );
+
+    // A shared Space has one Team Computer, its owner's: every member's bots there choose
+    // among the owner's cloud computers, not the member's own.
+    space.ownerId = "user-2";
+    expect((await listCloudComputerChoices(deps, actor)).defaultName).toBe("First");
+    await expect(resolveCloudComputerChoice(deps, actor, "user-1", secondId)).resolves.toBe(
+      secondId,
+    );
+    space.ownerId = "user-1";
+    await expect(resolveCloudComputerChoice(deps, other, "user-2", secondId)).rejects.toThrow(
+      "Cloud computer not found",
+    );
+  });
+
+  it("removes a computer and sends the bots that chose it back to the default", async () => {
+    const { deps, rows, bots, computers } = makeAccountDeps();
+    const added = await saveCloudComputer(deps, actor, windows);
+    const id = added.computers.find((c) => c.editable)?.id as string;
+    bots.push(
+      { id: "bot-1", cloudComputerId: id, spaceId: "space-1", computerId: "computer-1" },
+      { id: "bot-2", cloudComputerId: "x" },
+    );
+    computers.push({
+      id: "computer-1",
+      cloudComputerId: id,
+      state: "running",
+      scope: "team",
+      scopeKey: `team:space-1:user-1:cloud:${id}`,
+      userId: "user-1",
+      kind: "desktop",
+    });
+    // A computer running there would be left with a desktop nothing can reach.
+    await expect(removeCloudComputer(deps, actor, id)).rejects.toThrow(
+      "Stop the computers running on it first",
+    );
+    expect(rows).toHaveLength(1);
+    (computers[0] as { state: string }).state = "stopped";
+    expect((await removeCloudComputer(deps, actor, id)).computers.map((c) => c.id)).toEqual([
+      "deployment",
+    ]);
+    expect(rows).toEqual([]);
+    // Its bot joins the Team Computer the rest of its space uses, so they share files again.
+    const team = computers.find((computer) => computer.scopeKey === "team:space-1:user-1");
+    expect(team).toMatchObject({ scope: "team", userId: "user-1", kind: "desktop" });
+    expect(bots).toEqual([
+      { id: "bot-1", cloudComputerId: null, spaceId: "space-1", computerId: team?.id },
+      { id: "bot-2", cloudComputerId: "x" },
+    ]);
+    expect(computers[0]?.cloudComputerId).toBeNull();
+  });
+
+  it("saves a shared computer by name, changing the one already there", async () => {
+    const { deps, rows, saved } = makeAccountDeps("docker", { admin: true });
+    const first = await saveSharedCloudComputer(deps, actor, ubuntu);
+    const id = first.computers.find((c) => c.name === "Ubuntu")?.id as string;
+    expect(first.computers.find((c) => c.id === id)).toMatchObject({
+      shared: true,
+      editable: true,
+    });
+    // Saved again under the same name, as after its gateway token changed: same computer, so
+    // the bots that chose it stay on it.
+    const again = await saveSharedCloudComputer(deps, actor, {
+      ...ubuntu,
+      values: { ...ubuntu.values, mcpToken: "new-token" },
+    });
+    expect(again.computers.filter((c) => c.name === "Ubuntu").map((c) => c.id)).toEqual([id]);
+    expect(rows).toHaveLength(1);
+    expect(saved(id).values.mcpToken).toBe("new-token");
+    // Another name is another computer, and only admins save shared ones.
+    await saveSharedCloudComputer(deps, actor, windows);
+    expect(rows).toHaveLength(2);
+    await expect(saveSharedCloudComputer(deps, other, ubuntu)).rejects.toThrow("Admins only");
+  });
+
+  it("checks the computer before saving and saves nothing when it fails", async () => {
+    const { deps, rows } = makeAccountDeps();
+    deps.verifyConnection.mockRejectedValueOnce(new Error("ConnectionRefused"));
+    await expect(saveCloudComputer(deps, actor, windows)).rejects.toThrow(
+      "Could not verify computer settings",
+    );
+    expect(rows).toEqual([]);
+  });
+
+  it("is unavailable on deployments that never route computers by Settings", async () => {
+    const { deps } = makeAccountDeps("desktop");
+    expect(await listAccountCloudComputers(deps, actor)).toMatchObject({
+      available: false,
+      defaultId: null,
+      providers: [],
+    });
+    await expect(saveCloudComputer(deps, actor, windows)).rejects.toThrow(
+      "This deployment cannot use account computer settings",
+    );
+  });
+
+  it("caps how many an account can save", async () => {
+    const { deps } = makeAccountDeps();
+    for (let i = 0; i < 20; i++)
+      await saveCloudComputer(deps, actor, { ...windows, name: `PC ${i}` });
+    await expect(saveCloudComputer(deps, actor, windows)).rejects.toThrow(
+      "Too many cloud computers",
+    );
+    await expect(saveCloudComputer(deps, other, windows)).resolves.toBeDefined();
   });
 });
 

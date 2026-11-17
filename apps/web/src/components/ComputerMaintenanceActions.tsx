@@ -3,6 +3,7 @@ import type { ComputerStatus } from "@rakazo/contracts";
 import {
   Button,
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
@@ -14,7 +15,7 @@ import { rpc } from "../lib/rpc";
 import { errorText } from "../lib/user-error";
 import { ConfirmDialog } from "./ConfirmDialog";
 
-type Action = "stop" | "recover" | "reset" | "update";
+type Action = "stop" | "recover" | "reset" | "update" | "idleSleep";
 
 export function ComputerMaintenanceActions({
   botId,
@@ -45,7 +46,8 @@ export function ComputerMaintenanceActions({
   const showRecover = showReset && computer.canUpdate;
   const showStop = computer.state === "running";
   const showUpdate = computer.canUpdate;
-  const hasActions = showStop || showRecover || showReset || showUpdate;
+  const idleSleep = computer.idleSleep;
+  const hasActions = showStop || showRecover || showReset || showUpdate || idleSleep !== undefined;
   if (!hasActions) return null;
 
   async function run(action: Action) {
@@ -66,6 +68,19 @@ export function ComputerMaintenanceActions({
           action === "stop" ? t`Could not stop computer` : t`Could not update computer`,
         ),
       );
+    } finally {
+      setPending(null);
+    }
+  }
+
+  async function setIdleSleep(enabled: boolean) {
+    setPending("idleSleep");
+    setError(null);
+    try {
+      await rpc.computer.setIdleSleep({ botId, enabled });
+      await onChanged();
+    } catch (err) {
+      setError(errorText(err, t`Could not save computer settings`));
     } finally {
       setPending(null);
     }
@@ -212,6 +227,15 @@ export function ComputerMaintenanceActions({
                 <Trans>Save the workspace and install current software.</Trans>
               </span>
             </DropdownMenuItem>
+          ) : null}
+          {idleSleep !== undefined ? (
+            <DropdownMenuCheckboxItem
+              checked={idleSleep}
+              disabled={pending !== null}
+              onCheckedChange={(enabled) => void setIdleSleep(enabled)}
+            >
+              <Trans>Power off when idle</Trans>
+            </DropdownMenuCheckboxItem>
           ) : null}
           {error ? <p className="px-1.5 py-1 text-body-sm text-destructive">{error}</p> : null}
         </DropdownMenuContent>

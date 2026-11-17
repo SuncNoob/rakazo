@@ -235,6 +235,7 @@ export async function executeSubagent(
   };
   nested = new Agent({
     finishTurn: async (turn, turnSignal) => {
+      // A helper's whole output is its result for the parent, so it is not offered silence.
       await deliverFinishedShells(
         (text) => {
           nested.steer({

@@ -341,6 +341,19 @@ export function computerRoutes(ctx: RouterContext) {
         }
         return { ok: true as const };
       }),
+      setIdleSleep: authed.computer.setIdleSleep.handler(async ({ context, input }) => {
+        const computer = (await repos.getBot(context.actor, input.botId)).computer;
+        if (!computer) throw new ORPCError("NOT_FOUND", { message: "computer not found" });
+        await deps.prisma.computer.updateMany({
+          where: { id: computer.id },
+          data: { idleSleep: input.enabled },
+        });
+        // A running computer starts counting idle time now rather than at its next use.
+        if (input.enabled && computer.state === "running") {
+          scheduleComputerSleep(deps.jobs, computer.id);
+        }
+        return { ok: true as const };
+      }),
       takeover: authed.computer.takeover.handler(async ({ context, input }) => {
         let bot = await repos.getBot(context.actor, input.botId);
         if (!bot.computer?.providerRef || bot.computer.state !== "running") {

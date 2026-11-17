@@ -181,6 +181,7 @@ describeIntegration("agent import", () => {
       name: "Pebble",
       description: plan.suggestedDescription,
       computerMode: "team",
+      cloudComputerId: null,
       selection: {
         instructions: [id("AGENTS.md"), id("SOUL.md")],
         memory: [

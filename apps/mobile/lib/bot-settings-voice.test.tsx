@@ -98,6 +98,7 @@ vi.mock("./api", () => ({
         avatarSet: mocks.avatarSet,
         autoSpeak: false,
         computerMode: "team",
+        cloudComputerId: null,
         fleetManagement: false,
         crossSpaceCommunication: mocks.crossSpaceCommunication,
       };

@@ -40,12 +40,6 @@ export function openAiCompatibleConnectReady(input: {
   );
 }
 
-export function openAiCompatibleProbeSuccessMessage(modelCount: number): string {
-  return modelCount
-    ? `Found ${modelCount} model${modelCount === 1 ? "" : "s"}.`
-    : "Server found. Enter a model name.";
-}
-
 /** The canonical endpoint the server stores: trailing slashes dropped, `/v1` added only when no
  * path segment is already a version (`v1`, `v4`, `v1beta`, ...), so gateways that route models by
  * path (`/v1/some-model`) keep their URL verbatim. */

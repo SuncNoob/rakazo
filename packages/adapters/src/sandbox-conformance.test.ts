@@ -71,6 +71,7 @@ describe("sandbox conformance", () => {
       emulatedNovita().provider(),
       new DesktopSandboxProvider(),
       new FakeWuyingDesktop().provider(),
+      new FakeWuyingDesktop("linux").provider(),
     ];
     for (const [index, provider] of providers.entries()) {
       const computer = await provisionPrepared(
